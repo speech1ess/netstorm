@@ -309,6 +309,8 @@ class TRexDriver:
         return l3_cfg
 
     def _run_stl(self):
+        import re  # ДОБАВЛЕНО ДЛЯ ПАРСИНГА MULT
+        
         l3_config = self._build_l3_config()
         c = STLClient(verbose_level='error', server=self.trex_ip, sync_port=self.sync_port, async_port=self.async_port)
         
@@ -354,7 +356,26 @@ class TRexDriver:
             profile = STLProfile.load_py(self.profile_path, tunables=self.tunables)
             
             c.add_streams(profile.get_streams(), ports=[self.ports[0]])
-            c.start(ports=[self.ports[0]], mult=self.mult_str, duration=self.duration)
+            
+            # =========================================================
+            # 🟢 RAMP-UP: УМНЫЙ СТАРТ НАГРУЗКИ
+            # =========================================================
+            if auto_stop_enabled:
+                Log.info(f"📈 RAMP-UP: Включен линейный разгон до {self.mult_str} за {self.duration}s")
+                # Парсим "20000" или "20mpps"
+                match = re.match(r"([\d\.]+)(.*)", str(self.mult_str).strip())
+                if match:
+                    max_mult_val = float(match.group(1))
+                    mult_suffix = match.group(2).strip()
+                else:
+                    max_mult_val = float(self.mult_str)
+                    mult_suffix = ""
+                    
+                # Стартуем с 1% от потолка
+                start_mult = f"{max_mult_val * 0.01:.2f}{mult_suffix}"
+                c.start(ports=[self.ports[0]], mult=start_mult, duration=self.duration)
+            else:
+                c.start(ports=[self.ports[0]], mult=self.mult_str, duration=self.duration)
             
             start_ts = time.time()
             last_log_ts = 0
@@ -364,6 +385,18 @@ class TRexDriver:
                 time.sleep(1)
                 now = time.time()
                 elapsed = int(now - start_ts)
+
+                # =========================================================
+                # 🟢 RAMP-UP: ШАГ ПОВЫШЕНИЯ НАГРУЗКИ (каждые 5 сек)
+                # =========================================================
+                if auto_stop_enabled and elapsed > 0 and elapsed % 5 == 0:
+                    progress = min(1.0, elapsed / self.duration)
+                    current_target_val = max_mult_val * progress
+                    new_mult = f"{current_target_val:.2f}{mult_suffix}"
+                    try:
+                        c.update(ports=[self.ports[0]], mult=new_mult)
+                    except Exception as e:
+                        Log.warning(f"[{elapsed:3d}s] Failed to update TRex mult to {new_mult}: {e}")
 
                 try:
                     stats = c.get_stats()
@@ -400,19 +433,23 @@ class TRexDriver:
                         Log.info(f"[{elapsed:3d}s] STL TRAFFIC | TX: {tx_str}bps ({tx_p_str}pps) | RX: {rx_str}bps ({rx_p_str}pps) | Drops: {drop_pct:.4f}%")                        
                         last_log_ts = now
                         
+                        # =========================================================
                         # 🟢 АВТОСТОП ЛОГИКА (Continuous Sweep)
-                        # Даем 15 секунд на разгон и установление сессий
+                        # =========================================================
                         if auto_stop_enabled and elapsed > 15:
-                            # Проверяем, что льем хотя бы 1000 pps, чтобы не ловить шум
-                            # И смотрим, вырос ли RX хотя бы на 2% за этот такт (3 сек)
-                            if tx_pps > 1000 and (rx_pps - prev_rx_pps) <= (prev_rx_pps * 0.02):
+                            # Условие 1: Полка по throughput (RX не растет)
+                            is_rx_stalled = tx_pps > 10000 and (rx_pps - prev_rx_pps) <= (prev_rx_pps * 0.02)
+                            # Условие 2: Реальные потери превышают 1% (используем твой точный drop_pct)
+                            is_dropping = drop_pct >= 1.0
+
+                            if is_rx_stalled or is_dropping:
                                 saturation_ticks += 1
                             else:
                                 saturation_ticks = 0
                                 
-                            # Если RX не растет 3 проверки подряд (около 9 секунд) - это полка
                             if saturation_ticks >= 3:
-                                Log.warning(f"🛑 AUTO-STOP: Обнаружено плато по RX PPS ({rx_p_str}pps). Достигнут предел DUT. Завершаем тест досрочно.")
+                                reason = "Потери пробили 1%" if is_dropping else "Плато по RX"
+                                Log.warning(f"🛑 AUTO-STOP: Зафиксирован аппаратный предел DUT ({reason}). Досрочная остановка.")
                                 break # Выходим из цикла, TRex остановится грациозно
                                 
                             prev_rx_pps = rx_pps

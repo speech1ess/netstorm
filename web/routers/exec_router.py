@@ -176,10 +176,6 @@ async def clear_logs():
         return {"status": "success", "output": f"Log backed up to pmi_web_{timestamp}.bak and cleared."}
     return {"status": "ignored", "output": "No web log found to clear."}
 
-import time
-import subprocess
-import os
-
 @router.post("/kill")
 async def kill_processes():
     logger.info("🛑 [KILL SWITCH] Initiating Double-Tap shutdown sequence...")

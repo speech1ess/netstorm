@@ -18,8 +18,8 @@ except ImportError:
 class NetworkSetup:
     def __init__(self):
         self.profiles_dir = SharedConfig.get('paths.profiles', '/opt/pmi/profiles')
-        self.base_csv = os.path.join(self.profiles_dir, 'jmeter', 'source_ips.csv')
-        self.attack_csv = os.path.join(self.profiles_dir, 'jmeter', 'attack_ips.csv')
+        self.base_csv = os.path.join(self.profiles_dir, 'jmeter', 'data/source_ips.csv')
+        self.attack_csv = os.path.join(self.profiles_dir, 'jmeter', 'data/attack_ips.csv')
         
         self.ns_name = SharedConfig.get('nodes.jmeter_node.net.netns')
         self.legit_pool = SharedConfig.get('networks.external.subnets.jmeter_base', '172.17.0.0/16')

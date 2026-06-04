@@ -3,6 +3,7 @@
 import sys
 import time
 import os
+import glob
 import json
 import copy
 import sc_utils
@@ -208,8 +209,9 @@ def execute_scenario_logic(runner_instance, scenario_id: str, conf: dict, label:
     # =========================================================
     if scen_type == 'series' or 'series' in conf:
         return _route_series(runner_instance, scenario_id, conf)
-    else:
-        # Простой single run. 
+    elif scen_type == 'continuous_sweep':
+        return _run_continuous_sweep(runner_instance, scenario_id, conf)
+    else: 
         runner_instance._execute_iteration(scenario_id, conf, run_index=None)
         return True
 
@@ -446,6 +448,79 @@ def _run_binary_search(runner, scenario_id, conf, data):
     Log.success(f"{Colors.GREEN}=================================================={Colors.ENDC}")
     Log.success(f"🏁 БИНАРНЫЙ ПОИСК ЗАВЕРШЕН ЗА {iteration-1} ИТЕРАЦИЙ")
     Log.success(f"🏆 МАКСИМАЛЬНАЯ СТАБИЛЬНАЯ ПРОИЗВОДИТЕЛЬНОСТЬ: {best_pass}")
+    Log.success(f"{Colors.GREEN}=================================================={Colors.ENDC}")
+    
+    return True
+
+def _run_continuous_sweep(runner, scenario_id, conf):
+    Log.info(f"{Colors.CYAN}=================================================={Colors.ENDC}")
+    Log.info(f"🚀 СТАРТ: CONTINUOUS SWEEP (Peak Forwarding Rate)")
+    Log.info(f"{Colors.CYAN}=================================================={Colors.ENDC}")
+    
+    step_conf = copy.deepcopy(conf)
+    
+    # Впрыскиваем драйверу команду на автостоп
+    for actor in step_conf.get('actors', []):
+        if actor.get('tool') == 'trex':
+            if 'tunables' not in actor:
+                actor['tunables'] = {}
+            actor['tunables']['auto_stop'] = 'true'
+            
+    # Блокируемся здесь. Драйвер дойдет до полки, отстрелится по graceful stop и вернет 0
+    runner._execute_iteration(scenario_id, step_conf, run_index="pfr")
+    
+    # =========================================================
+    # ПОСТФЛАЙТ: Сбор метрик и апдейт сессионной меты
+    # =========================================================
+    Log.info("Анализ артефактов и обновление метаданных сессии...")
+    
+    session_id = os.environ.get("PMI_RUN_ID", "unknown_session")
+    log_dir = os.path.join(SharedConfig.get('paths.logs', '/opt/pmi/logs'), session_id)
+    
+    peak_gbps = 0.0
+    stats_files = glob.glob(os.path.join(log_dir, "stats_*.json"))
+    
+    if stats_files:
+        latest_stat = max(stats_files, key=os.path.getctime)
+        try:
+            with open(latest_stat, 'r') as f:
+                stats_data = json.load(f)
+                
+            peak_bps = stats_data.get('custom_peak_bps', 0)
+            peak_gbps = peak_bps / 1_000_000_000
+            Log.success(f"🎯 PFR Зафиксирован: {peak_gbps:.2f} Gbps")
+        except Exception as e:
+            Log.error(f"Ошибка обработки метрик PFR: {e}")
+    else:
+        Log.error("Финальные логи TRex не найдены! Вероятно, драйвер упал до записи JSON.")
+
+    # Обновляем session_meta.json (DoD для Репортера)
+    meta_file = os.path.join(log_dir, "session_meta.json")
+    if os.path.exists(meta_file):
+        try:
+            with open(meta_file, 'r') as f:
+                meta_data = json.load(f)
+            
+            # Помечаем тип теста и сохраняем найденный пик прямо в мету
+            meta_data['test_type'] = 'continuous_sweep'
+            meta_data['pfr_gbps'] = round(peak_gbps, 2)
+            
+            with open(meta_file, 'w') as f:
+                json.dump(meta_data, f, indent=2)
+            Log.success("📝 Метаданные сессии успешно обновлены.")
+        except Exception as e:
+            Log.error(f"Ошибка записи в session_meta.json: {e}")
+
+    # Зачистка UI-стейта
+    if os.path.exists(SESSION_STATE_FILE):
+        try:
+            os.remove(SESSION_STATE_FILE)
+            Log.info("UI State (.session_state.json) очищен.")
+        except OSError:
+            pass
+
+    Log.success(f"{Colors.GREEN}=================================================={Colors.ENDC}")
+    Log.success(f"🏁 CONTINUOUS SWEEP УСПЕШНО ЗАВЕРШЕН")
     Log.success(f"{Colors.GREEN}=================================================={Colors.ENDC}")
     
     return True

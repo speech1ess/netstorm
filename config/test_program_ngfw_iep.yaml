@@ -10,8 +10,9 @@ program:
 #    label: "--=Calibration run=--" #
 #    label: "UserGate DCFW E3010 (UGOS 8.0.0.361689R) [FW]" # [FW, AppID, IPS, GeoIP]
 #    label: "UserGate DCFW E1010 (UGOS 8.0.0.361689R) [FW]" # [FW, AppID, IPS, GeoIP]
-#    label: "Континент 4 (v.4.2.1-758) [FW, AppID, GeoIP, IPS]" #[♿ FW, AppID, GeoIP, IPS]
-    label: "PT NGFW 2010 (v.1.10.2) [FW, AppID, GeoIP]"
+#    label: "Континент 4 (v.4.2.1-758) [FW]" #[♿ FW, AppID, GeoIP, IPS]
+#    label: "PT NGFW 2010 (v.1.10.2) [FW, AppID, GeoIP]"
+    label: "PT NGFW 2050 (v.1.10.2) [FW, AppID, GeoIP, IPS]"
     type: "NGFW"
     mgmt_ip: "10.0.40.5"  # healthcheck
     datapath:
@@ -247,7 +248,6 @@ scenarios:
           profile: "udp_flood_64b"
           tunables:
             auto_stop: true
-            rampup_sec: 300
       presets:
         low:
           label: "🐢 10Mpps"
@@ -336,11 +336,14 @@ scenarios:
           label: "🥈 Mid-Range (Up to 30 Gbps, precision: 1)"
           overrides: { series: { type: "binary_search", min: 5, max: 30, precision: 1 } }
         limit_50g:
-          label: "🥇 High-End (Up to 50+ Gbps, precision: 2)"
+          label: "🥇 High-End (Up to 50+ Gbps, precision: 1)"
           overrides: { series: { type: "binary_search", min: 20, max: 50, precision: 1 } }
         limit_100g:
-          label: "☢️ Ultimate (Up to 100 Gbps, precision: 2)"
+          label: "☢️ Ultimate (Up to 100 Gbps, precision: 1)"
           overrides: { series: { type: "binary_search", min: 20, max: 85, precision: 1 } }
+        limit_120g:
+          label: "☄️ Орешник (Up to 120 Gbps, precision: 1)"
+          overrides: { series: { type: "binary_search", min: 30, max: 93, precision: 1 } }
     CAP2_NDR_WE:
       type: "series"
       label: "West-East NDR Binary Search [CAP2_NDR_WE] (DataCenter Mix)"
@@ -372,6 +375,9 @@ scenarios:
         limit_100g:
           label: "☢️ Ultimate (Up to 100 Gbps, precision: 1)"
           overrides: { series: { type: "binary_search", min: 20, max: 85, precision: 1 } }
+        limit_120g:
+          label: "🌑 Death Star (Up to 120 Gbps, precision: 1)"
+          overrides: { series: { type: "binary_search", min: 30, max: 93, precision: 1 } }
     # --- ШАГ 2.2: ИНТЕРАКТИВНАЯ МАТРИЦА ---
     CAP3_PD_NS:
       type: "series"
