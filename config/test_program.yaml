@@ -10,7 +10,7 @@ program:
   description: "Тестирование Anti-DDoS (БИФИТ МИТИГАТОР)"
   
   dut:
-    label: "Кластер 2 х БИФИТ Митигатор v25.06 (Inline / режим L3-роутер)"
+    label: "БИФИТ Митигатор v25.06 (On a stick / L3-роутер)"
     type: "AntiDDoS"
     mgmt_ip: "10.207.129.21"
     datapath:

@@ -163,7 +163,7 @@ class TRexTelemetry:
             "netstorm_astf_cps": client.get('tcps_connattempt', 0),
             "netstorm_astf_tx_bps": l2_tx_bps,
             "netstorm_astf_rx_bps": l2_rx_bps,
-            "netstorm_astf_l7_drops": client.get('tcps_drops', 0)
+            "netstorm_astf_l7_drops": client.get('tcps_drops', 0) + client.get('tcps_conndrops', 0)
         })
 
         metrics.update({
@@ -404,7 +404,7 @@ class TRexDriver:
                     if hasattr(self, 'telemetry') and self.telemetry.push_url:
                         if not self.telemetry.worker.is_alive():
                             Log.warning(f"[{elapsed:3d}s] TELEMETRY WORKER IS DEAD!")
-                        self.telemetry.push_astf(stats, getattr(self, 'ports', [])) 
+                        self.telemetry.push_stl(stats, getattr(self, 'ports', [])) 
 
                     if now - last_log_ts >= 3:
                         total_stats = stats.get('total', {})
@@ -437,10 +437,15 @@ class TRexDriver:
                         # 🟢 АВТОСТОП ЛОГИКА (Continuous Sweep)
                         # =========================================================
                         if auto_stop_enabled and elapsed > 15:
+                            # Достаем лимит, который мы прокинули из sc_logic (фоллбэк на 1.0%)
+                            # (Если tunables распарсены до цикла, берем оттуда)
+                            active_limit = float(tunables.get('auto_stop_limit', 1.0))
+
                             # Условие 1: Полка по throughput (RX не растет)
                             is_rx_stalled = tx_pps > 10000 and (rx_pps - prev_rx_pps) <= (prev_rx_pps * 0.02)
-                            # Условие 2: Реальные потери превышают 1% (используем твой точный drop_pct)
-                            is_dropping = drop_pct >= 1.0
+                            
+                            # Условие 2: Реальные потери превышают НАШ ДИНАМИЧЕСКИЙ ЛИМИТ
+                            is_dropping = drop_pct >= active_limit
 
                             if is_rx_stalled or is_dropping:
                                 saturation_ticks += 1
@@ -448,9 +453,9 @@ class TRexDriver:
                                 saturation_ticks = 0
                                 
                             if saturation_ticks >= 3:
-                                reason = "Потери пробили 1%" if is_dropping else "Плато по RX"
+                                reason = f"Потери пробили {active_limit}%" if is_dropping else "Плато по RX"
                                 Log.warning(f"🛑 AUTO-STOP: Зафиксирован аппаратный предел DUT ({reason}). Досрочная остановка.")
-                                break # Выходим из цикла, TRex остановится грациозно
+                                break
                                 
                             prev_rx_pps = rx_pps
 
@@ -558,6 +563,7 @@ class TRexDriver:
             session_peak_bps = 0.0
             
             clean_stats = None
+            udp_warning_shown = False
 
             while c.is_traffic_active() and not stop_event.is_set():
                 time.sleep(1)
@@ -589,6 +595,7 @@ class TRexDriver:
                         time_delta = now - last_log_ts
                         total_stats = stats.get('global', stats.get('total', {}))
                         client = stats.get('traffic', {}).get('client', {})
+                        server = stats.get('traffic', {}).get('server', {}) # Добавляем чтение сервера
                         
                         tx_bps = total_stats.get('tx_bps', 0)
                         rx_bps = total_stats.get('rx_bps', 0)
@@ -602,11 +609,18 @@ class TRexDriver:
                         tcp_attempt = client.get('tcps_connattempt', 0)
                         tcp_closed = client.get('tcps_closed', 0)
                         tcp_active = max(0, tcp_attempt - tcp_closed)
-                        tcp_drops = client.get('tcps_drops', 0)
+                        
+                        # ИСТИННЫЙ ПОДСЧЕТ TCP-ПОТЕРЬ
+                        tcp_drops = client.get('tcps_drops', 0) + client.get('tcps_conndrops', 0)
                         tcp_cps = (tcp_attempt - last_tcp_attempt) / time_delta
                         
                         udp_flows = client.get('udps_accepts', client.get('udps_sndpkt', 0))
-                        udp_drops = client.get('udps_noportbcast', 0)
+                        
+                        # Сырая разница для UDP (In-flight + Drops)
+                        udp_c2s = max(0, client.get('udps_sndpkt', 0) - server.get('udps_rcvpkt', 0))
+                        udp_s2c = max(0, server.get('udps_sndpkt', 0) - client.get('udps_rcvpkt', 0))
+                        udp_drops_approx = udp_c2s + udp_s2c
+                        
                         udp_cps = (udp_flows - last_udp_flows) / time_delta
                         
                         last_tcp_attempt = tcp_attempt
@@ -621,15 +635,18 @@ class TRexDriver:
                             is_tcp = tcp_cps > 5 or tcp_active > 0
                             is_udp = udp_cps > 5
                             
+                            if is_udp and not udp_warning_shown:
+                                Log.warning("WARNING Метрика UDP Drops (~) в реальном времени включает пакеты, находящиеся в обработке (in-flight). Точный расчет потерянных UDP-пакетов выполняется по завершении теста.")
+                                udp_warning_shown = True
+                            
                             if is_tcp and is_udp:
-                                total_drops = tcp_drops + udp_drops
-                                drop_str = f" | Total Drops: {total_drops}"
+                                drop_str = f" | TCP Drops: {tcp_drops} | UDP Drops: ~{udp_drops_approx}"
                                 Log.info(f"[{elapsed:3d}s] ASTF MIX | TCP Flows: {tcp_active} | UDP CPS: {udp_cps:.0f} | TX: {tx_str}bps | RX: {rx_str}bps{drop_str}")
                             elif is_udp:
-                                Log.info(f"[{elapsed:3d}s] ASTF UDP | CPS: {udp_cps:.0f} | TX: {tx_str}bps | RX: {rx_str}bps | Total Drops: {udp_drops}")
+                                Log.info(f"[{elapsed:3d}s] ASTF UDP | CPS: {udp_cps:.0f} | TX: {tx_str}bps | RX: {rx_str}bps | UDP Drops: ~{udp_drops_approx}")
                             else:
-                                Log.info(f"[{elapsed:3d}s] ASTF TCP | Active Flows: {tcp_active} | TX: {tx_str}bps | RX: {rx_str}bps | Total Drops: {tcp_drops}")                        
-                        
+                                Log.info(f"[{elapsed:3d}s] ASTF TCP | Active Flows: {tcp_active} | TX: {tx_str}bps | RX: {rx_str}bps | TCP Drops: {tcp_drops}")
+
                         sys.stdout.flush()
                         last_log_ts = now
 
@@ -643,7 +660,7 @@ class TRexDriver:
                                 
                             if saturation_ticks >= 3:
                                 Log.warning(f"🛑 AUTO-STOP: Обнаружено плато по RX BPS ({rx_str}bps). Достигнут предел DUT. Завершаем тест досрочно.")
-                                break # Выходим из цикла, TRex остановится грациозно
+                                break 
                                 
                             prev_rx_bps = rx_bps
 
@@ -671,6 +688,19 @@ class TRexDriver:
                 try: 
                     final_stats = clean_stats if clean_stats else c.get_stats()
                     
+                    # === АДАПТЕР: Формируем единый DTO-контракт для Анализатора ===
+                    #total = final_stats.get('global', final_stats.get('total', {}))
+                    #client = final_stats.get('traffic', {}).get('client', {})
+                    
+                    # L2 Физика (Total Frames)
+                    #final_stats['tx_pkts'] = total.get('opackets', 0) 
+                    #final_stats['rx_pkts'] = total.get('ipackets', 0)
+                    
+                    # L7 Сессии (TCP)
+                    #final_stats['tx_flows'] = client.get('tcps_connattempt', 0)
+                    #final_stats['rx_flows'] = client.get('tcps_closed', 0)
+                    # ===============================================================
+
                     if not clean_stats:
                         try:
                             if hasattr(c, 'get_tg_names'):

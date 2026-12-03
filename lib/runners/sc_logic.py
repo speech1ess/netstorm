@@ -150,7 +150,7 @@ def execute_scenario_logic(runner_instance, scenario_id: str, conf: dict, label:
             # ---------------------------------------------------
             # ВЕТВЛЕНИЕ 2: CONSOLE TUI (Ручной запуск из терминала)
             # ---------------------------------------------------
-            elif not is_batch:  # <-- А ВОТ ТУТ is_batch БЛОКИРУЕТ РУЧНОЙ ТЮНИНГ
+            elif not is_batch:  # <-- is_batch БЛОКИРУЕТ РУЧНОЙ ТЮНИНГ
                 if conf.get('prompt'):
                     print(f"{Colors.YELLOW}>>> ACTION REQUIRED: {prompt_msg}{Colors.ENDC}\n")
                 
@@ -454,17 +454,30 @@ def _run_binary_search(runner, scenario_id, conf, data):
 
 def _run_continuous_sweep(runner, scenario_id, conf):
     Log.info(f"{Colors.CYAN}=================================================={Colors.ENDC}")
-    Log.info(f"🚀 СТАРТ: CONTINUOUS SWEEP (Peak Forwarding Rate)")
+    Log.info(f"🚀 СТАРТ: CONTINUOUS Sweep (Peak Forwarding Rate)")
     Log.info(f"{Colors.CYAN}=================================================={Colors.ENDC}")
     
     step_conf = copy.deepcopy(conf)
     
+    # === ПАТЧ: Динамический выбор PDR лимита (Консистентно с sc_utils) ===
+    dut_conf = runner.conf.get('program', {}).get('dut', {})
+    thresholds = dut_conf.get('thresholds') or {}
+    
+    # Ищем маркеры стресс-теста, как мы это делали в хелсчеке
+    search_string = f"{scenario_id} {step_conf.get('label', '')}".lower()
+    is_stress = any(keyword in search_string for keyword in ["flood", "dos", "storm", "stress"])
+    
+    active_limit = float(thresholds.get('pdr_stress', 5.0)) if is_stress else float(thresholds.get('pdr_stateless', 0.1))
+    # =====================================================================
+
     # Впрыскиваем драйверу команду на автостоп
     for actor in step_conf.get('actors', []):
         if actor.get('tool') == 'trex':
             if 'tunables' not in actor:
                 actor['tunables'] = {}
             actor['tunables']['auto_stop'] = 'true'
+            # === Передаем правильный лимит драйверу ===
+            actor['tunables']['auto_stop_limit'] = active_limit
             
     # Блокируемся здесь. Драйвер дойдет до полки, отстрелится по graceful stop и вернет 0
     runner._execute_iteration(scenario_id, step_conf, run_index="pfr")

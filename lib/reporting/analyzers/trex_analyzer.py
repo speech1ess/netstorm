@@ -115,16 +115,17 @@ class TRexRunAnalyzer:
                     lc = tg_names['legit'].get('client', {})
                     ls = tg_names['legit'].get('server', {})
                     
-                    kpi["l7_tx_flows"] = lc.get('tcps_connattempt', 0) + lc.get('udps_sndpkt', 0)
-                    kpi["l7_rx_flows"] = lc.get('tcps_connects', 0)
+                    udp_tx_flows = lc.get('udps_connects', lc.get('udps_accepts', 0))
+                    udp_rx_flows = lc.get('udps_closed', 0)
                     
-                    # 🟢 ИСТИННЫЙ ПОДСЧЕТ ДРОПОВ (TCP)
-                    legit_tcp_drops = lc.get('tcps_drops', 0)
+                    kpi["l7_tx_flows"] = lc.get('tcps_connattempt', 0) + udp_tx_flows
+                    kpi["l7_rx_flows"] = lc.get('tcps_closed', 0) + udp_rx_flows
+                    
+                    # 🟢 ИСТИННЫЙ ПОДСЧЕТ ДРОПОВ (TCP: установленные + оборванные на SYN)
+                    legit_tcp_drops = lc.get('tcps_drops', 0) + lc.get('tcps_conndrops', 0)
                     
                     # 🟢 ИСТИННЫЙ ПОДСЧЕТ ДРОПОВ (UDP - Двусторонний!)
-                    # Потери запросов (Клиент -> Сервер)
                     udp_c2s_drops = max(0, lc.get('udps_sndpkt', 0) - ls.get('udps_rcvpkt', 0))
-                    # Потери ответов (Сервер -> Клиент)
                     udp_s2c_drops = max(0, ls.get('udps_sndpkt', 0) - lc.get('udps_rcvpkt', 0))
                     
                     legit_udp_drops = udp_c2s_drops + udp_s2c_drops
@@ -146,14 +147,17 @@ class TRexRunAnalyzer:
                         kpi["ips_blocks"] = m_drops_tcp + m_udp_c2s_drops + m_udp_s2c_drops
                         kpi["malware_sent"] = m_tx_tcp + m_tx_udp
                 else:
-                    # Фоллбэк для старых профилей без тегов (Двусторонний)
-                    kpi["l7_tx_flows"] = client.get('tcps_connattempt', 0) + client.get('udps_sndpkt', 0)
-                    kpi["l7_rx_flows"] = client.get('tcps_connects', 0)
+                    udp_tx_flows_fallback = client.get('udps_connects', client.get('udps_accepts', 0))
+                    udp_rx_flows_fallback = client.get('udps_closed', 0)
+                    
+                    kpi["l7_tx_flows"] = client.get('tcps_connattempt', 0) + udp_tx_flows_fallback
+                    kpi["l7_rx_flows"] = client.get('tcps_closed', 0) + udp_rx_flows_fallback
                     
                     udp_c2s = max(0, client.get('udps_sndpkt', 0) - server.get('udps_rcvpkt', 0))
                     udp_s2c = max(0, server.get('udps_sndpkt', 0) - client.get('udps_rcvpkt', 0))
                     
-                    kpi["l7_drops"] = client.get('tcps_drops', 0) + udp_c2s + udp_s2c
+                    tcp_total_drops = client.get('tcps_drops', 0) + client.get('tcps_conndrops', 0)
+                    kpi["l7_drops"] = tcp_total_drops + udp_c2s + udp_s2c
 
                 # Защита от деления на ноль и калькуляция процента
                 if kpi["l7_tx_flows"] > 0:

@@ -9,7 +9,14 @@
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
         .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; background: var(--card-bg); padding: 20px 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
         .header h1 { margin: 0; font-size: 24px; }
-        .stats { color: #7f8c8d; font-size: 14px; }
+        .stats { color: #7f8c8d; font-size: 14px; text-align: right; }
+        
+        .nav-menu { background: var(--card-bg); padding: 15px 20px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 30px; line-height: 1.8; font-size: 14px; border-left: 4px solid var(--primary); }
+        .nav-menu a { color: var(--primary); text-decoration: none; transition: color 0.2s; }
+        .nav-menu a:hover { color: #2980b9; text-decoration: underline; }
+        .nav-row { margin-bottom: 5px; }
+        .nav-row:last-child { margin-bottom: 0; }
+        .nav-label { color: #7f8c8d; font-weight: bold; width: 80px; display: inline-block; }
         
         .day-group { margin-bottom: 30px; }
         .day-header { font-size: 18px; font-weight: bold; margin-bottom: 15px; color: #34495e; border-bottom: 2px solid var(--primary); padding-bottom: 5px; display: inline-block; }
@@ -29,6 +36,16 @@
         .col-status { width: 60px; text-align: center; font-size: 18px; }
         .col-actions { width: 120px; text-align: right; }
         
+        /* Стили для сводной таблицы DUT */
+        .summary-card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 40px; border-top: 4px solid #8e44ad; }
+        .summary-title { font-size: 18px; font-weight: bold; color: #2c3e50; margin-bottom: 5px; }
+        .summary-subtitle { font-size: 13px; color: #7f8c8d; margin-bottom: 20px; }
+        .summary-table th { background: #f4ecf8; color: #8e44ad; font-weight: bold; }
+        .summary-table td.grp-mode { font-weight: bold; background: #faf9fc; color: #34495e; border-right: 1px solid var(--border); width: 200px; vertical-align: top; }
+        .summary-table a { color: var(--primary); text-decoration: none; font-family: monospace; font-weight: bold; }
+        .summary-table a:hover { text-decoration: underline; }
+        .summary-metric { font-weight: bold; color: #27ae60; font-size: 14px; }
+        
         .btn { display: inline-block; padding: 6px 12px; border-radius: 4px; text-decoration: none; font-size: 13px; font-weight: 500; transition: background 0.2s; }
         .btn-report { background: var(--primary); color: white; }
         .btn-report:hover { background: #2980b9; }
@@ -41,20 +58,47 @@
         
         .badge-on { color: #e74c3c; }
         .badge-off { color: #bdc3c7; }
+        .summary-card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 40px; border-top: 4px solid #8e44ad; }
+
+        .summary-title { font-size: 18px; font-weight: bold; color: #2c3e50; margin-bottom: 5px; }
+        .summary-subtitle { font-size: 13px; color: #7f8c8d; margin-bottom: 15px; }
+
+        .mode-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 15px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+        .mode-tab-btn { background: #f8f9fa; border: 1px solid var(--border); color: #2c3e50; padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; transition: all 0.15s; }
+        .mode-tab-btn:hover { background: #ebf5fb; border-color: var(--primary); }
+        .mode-tab-btn.active { background: #8e44ad; color: #fff; border-color: #8e44ad; }
+
+        .mode-panel { display: none; }
+        .mode-panel.active { display: block; }
+
+        .summary-table th { background: #f4ecf8; color: #8e44ad; font-weight: bold; }
+        .summary-table a { color: var(--primary); text-decoration: none; font-family: monospace; font-weight: bold; }
+        .summary-table a:hover { text-decoration: underline; }
+        .summary-metric { font-size: 14px; color: #2c3e50; }
+
+        .rep-ok td { background-color: #eafaf1; }
+        .rep-ok .summary-metric { font-weight: 800; color: #1e8449; }
+        .rep-warn td { background-color: #fef9e7; }
+        .rep-warn .summary-metric { font-weight: 700; color: #9a7d0a; }
+        .rep-single .summary-metric { font-weight: 600; color: #2c3e50; }
+
+        .rep-legend { margin-top: 12px; font-size: 12px; color: #7f8c8d; display: flex; gap: 18px; flex-wrap: wrap; }
+        .rep-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; margin-right: 5px; border: 1px solid rgba(0,0,0,0.1); }
     </style>
 </head>
 <body>
     <div class="header">
         <h1>PMI Test Registry</h1>
-        <div class="stats">30 sessions recorded | Updated: 2026-06-04 13:08:01</div>
+        <div class="stats">17 sessions recorded<br>Updated: 2026-12-03 11:50:39</div>
     </div>
     
-<div class="nav-menu" style="margin-bottom: 20px;">
-    <strong>Архив:</strong> <a href="index.html" style="font-weight: bold; margin-right: 15px;">2026-06 (30)</a> | <a href="archive_2026_05.html" style=" margin-right: 15px;">2026-05 (417)</a> | <a href="archive_2026_04.html" style=" margin-right: 15px;">2026-04 (145)</a> | <a href="archive_2026_03.html" style=" margin-right: 15px;">2026-03 (211)</a> | <a href="archive_2026_02.html" style=" margin-right: 15px;">2026-02 (270)</a>
+<div class="nav-menu">
+    <div class="nav-row"><span class="nav-label">По дате:</span> <a href="index.html" style="font-weight: bold; margin-right: 15px;">2026-12 (17)</a> | <a href="archive_2026_11.html" style=" margin-right: 15px;">2026-11 (43)</a> | <a href="archive_2026_08.html" style=" margin-right: 15px;">2026-08 (1)</a> | <a href="archive_2026_07.html" style=" margin-right: 15px;">2026-07 (37)</a> | <a href="archive_2026_06.html" style=" margin-right: 15px;">2026-06 (46)</a> | <a href="archive_2026_05.html" style=" margin-right: 15px;">2026-05 (417)</a> | <a href="archive_2026_04.html" style=" margin-right: 15px;">2026-04 (145)</a> | <a href="archive_2026_03.html" style=" margin-right: 15px;">2026-03 (211)</a> | <a href="archive_2026_02.html" style=" margin-right: 15px;">2026-02 (270)</a></div>
+    <div class="nav-row"><span class="nav-label">По DUT:</span> <a href="dut_kaspersky_ngfw_kx_1000.html" style=" margin-right: 15px;">Kaspersky NGFW KX-1000 (57)</a> | <a href="dut_pt_ngfw_2010.html" style=" margin-right: 15px;">PT NGFW 2010 (86)</a> | <a href="dut_pt_ngfw_2050.html" style=" margin-right: 15px;">PT NGFW 2050 (31)</a> | <a href="dut_usergate_dcfw_e1010.html" style=" margin-right: 15px;">UserGate DCFW E1010 (1)</a> | <a href="dut_usergate_dcfw_e3010.html" style=" margin-right: 15px;">UserGate DCFW E3010 (57)</a> | <a href="dut_континент_4.html" style=" margin-right: 15px;">Континент 4 (126)</a></div>
 </div>
 
 <div class="day-group">
-    <div class="day-header">04 Jun 2026 <span class="weekday">Thursday</span></div>
+    <div class="day-header">03 Dec 2026 <span class="weekday">Thursday</span></div>
     <table>
         <thead>
             <tr>
@@ -70,53 +114,13 @@
         <tbody>
             
 <tr>
-    <td class="col-id">20260604_124443</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">HTTP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN3_HTTP_STEP]</span></td>
+    <td class="col-id">20261203_114612</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed / Drops Detected">🔴</td>
+    <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">412 000 CPS</td>
-    <td class="col-actions"><a href="20260604_124443/report_20260604_124443.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260604_112803</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">HTTP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN3_HTTP_STEP]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">410 000 CPS</td>
-    <td class="col-actions"><a href="20260604_112803/report_20260604_112803.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260604_105808</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">HTTP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN3_HTTP_STEP]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">409 000 CPS</td>
-    <td class="col-actions"><a href="20260604_105808/report_20260604_105808.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260604_102108</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">HTTP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN3_HTTP_STEP]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">412 000 CPS</td>
-    <td class="col-actions"><a href="20260604_102108/report_20260604_102108.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260604_095724</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">HTTP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN3_HTTP_STEP]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">408 000 CPS</td>
-    <td class="col-actions"><a href="20260604_095724/report_20260604_095724.html" class="btn btn-report" target="_blank">📊</a></td>
+    <td class="col-result">1 500 000 CPS</td>
+    <td class="col-actions"><a href="20261203_114612/report_20261203_114612.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
         </tbody>
@@ -124,7 +128,7 @@
 </div>
 
 <div class="day-group">
-    <div class="day-header">03 Jun 2026 <span class="weekday">Wednesday</span></div>
+    <div class="day-header">02 Dec 2026 <span class="weekday">Wednesday</span></div>
     <table>
         <thead>
             <tr>
@@ -140,298 +144,199 @@
         <tbody>
             
 <tr>
-    <td class="col-id">20260603_193822</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
+    <td class="col-id">20261202_231641</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
     <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">North-South Stability <span class='text-muted'>[ST1_NS]</span></td>
-    <td class="col-sec"><span class="badge-on" title="Malware Validation Active">🛡️ ON</span></td>
-    <td class="col-result">44.17 Gbps</td>
-    <td class="col-actions"><a href="20260603_193822/report_20260603_193822.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260603_190520</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">North-South NDR Binary Search <span class='text-muted'>[CAP1_NDR_NS]</span></td>
+    <td class="col-scenario">West-East Stability <span class='text-muted'>[ST2_WE]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">110.90 Gbps</td>
-    <td class="col-actions"><a href="20260603_190520/report_20260603_190520.html" class="btn btn-report" target="_blank">📊</a></td>
+    <td class="col-result">0.00 Mbps</td>
+    <td class="col-actions"><a href="20261202_231641/report_20261202_231641.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
 <tr>
-    <td class="col-id">20260603_174909</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
+    <td class="col-id">20261202_222625</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
     <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">HTTP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN3_HTTP_STEP]</span></td>
+    <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">404 000 CPS</td>
-    <td class="col-actions"><a href="20260603_174909/report_20260603_174909.html" class="btn btn-report" target="_blank">📊</a></td>
+    <td class="col-result">1 400 000 CPS</td>
+    <td class="col-actions"><a href="20261202_222625/report_20261202_222625.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
 <tr>
-    <td class="col-id">20260603_173426</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
+    <td class="col-id">20261202_220015</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
     <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">HTTP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN3_HTTP_STEP]</span></td>
+    <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">410 000 CPS</td>
-    <td class="col-actions"><a href="20260603_173426/report_20260603_173426.html" class="btn btn-report" target="_blank">📊</a></td>
+    <td class="col-result">1 400 000 CPS</td>
+    <td class="col-actions"><a href="20261202_220015/report_20261202_220015.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
 <tr>
-    <td class="col-id">20260603_165423</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
+    <td class="col-id">20261202_210031</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
     <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">HTTP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN3_HTTP_STEP]</span></td>
+    <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">390 000 CPS</td>
-    <td class="col-actions"><a href="20260603_165423/report_20260603_165423.html" class="btn btn-report" target="_blank">📊</a></td>
+    <td class="col-result">1 350 000 CPS</td>
+    <td class="col-actions"><a href="20261202_210031/report_20261202_210031.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
 <tr>
-    <td class="col-id">20260603_162638</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">HTTP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN3_HTTP_STEP]</span></td>
+    <td class="col-id">20261202_195001</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed / Drops Detected">🔴</td>
+    <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">310 000 CPS</td>
-    <td class="col-actions"><a href="20260603_162638/report_20260603_162638.html" class="btn btn-report" target="_blank">📊</a></td>
+    <td class="col-result">1 150 000 CPS</td>
+    <td class="col-actions"><a href="20261202_195001/report_20261202_195001.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
 <tr>
-    <td class="col-id">20260603_154800</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">HTTP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN3_HTTP_STEP]</span></td>
+    <td class="col-id">20261202_190752</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed / Drops Detected">🔴</td>
+    <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">270 000 CPS</td>
-    <td class="col-actions"><a href="20260603_154800/report_20260603_154800.html" class="btn btn-report" target="_blank">📊</a></td>
+    <td class="col-result">1 150 000 CPS</td>
+    <td class="col-actions"><a href="20261202_190752/report_20261202_190752.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
 <tr>
-    <td class="col-id">20260603_151808</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
+    <td class="col-id">20261202_183851</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed / Drops Detected">🔴</td>
+    <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">1 200 000 CPS</td>
+    <td class="col-actions"><a href="20261202_183851/report_20261202_183851.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261202_125226</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
     <td class="col-status" title="Success / Limit Found">🟢</td>
     <td class="col-scenario">West-East NDR Binary Search <span class='text-muted'>[CAP2_NDR_WE]</span></td>
-    <td class="col-sec"><span class="badge-on" title="Malware Validation Active">🛡️ ON</span></td>
-    <td class="col-result">60.31 Gbps</td>
-    <td class="col-actions"><a href="20260603_151808/report_20260603_151808.html" class="btn btn-report" target="_blank">📊</a></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">63.79 Gbps</td>
+    <td class="col-actions"><a href="20261202_125226/report_20261202_125226.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
+        </tbody>
+    </table>
+</div>
+
+<div class="day-group">
+    <div class="day-header">01 Dec 2026 <span class="weekday">Tuesday</span></div>
+    <table>
+        <thead>
+            <tr>
+                <th class="col-id">Session ID</th>
+                <th class="col-dut">DUT</th>
+                <th class="col-status">St</th>
+                <th class="col-scenario">Scenario</th>
+                <th class="col-sec">IPS/AV</th>
+                <th class="col-result">Peak Load</th>
+                <th class="col-actions">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            
 <tr>
-    <td class="col-id">20260603_145146</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
+    <td class="col-id">20261201_185314</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
     <td class="col-status" title="Success / Limit Found">🟢</td>
     <td class="col-scenario">West-East NDR Binary Search <span class='text-muted'>[CAP2_NDR_WE]</span></td>
-    <td class="col-sec"><span class="badge-on" title="Malware Validation Active">🛡️ ON</span></td>
-    <td class="col-result">60.46 Gbps</td>
-    <td class="col-actions"><a href="20260603_145146/report_20260603_145146.html" class="btn btn-report" target="_blank">📊</a></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">94.11 Gbps</td>
+    <td class="col-actions"><a href="20261201_185314/report_20261201_185314.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
 <tr>
-    <td class="col-id">20260603_142655</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
+    <td class="col-id">20261201_181213</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
     <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">North-South NDR Binary Search <span class='text-muted'>[CAP1_NDR_NS]</span></td>
-    <td class="col-sec"><span class="badge-on" title="Malware Validation Active">🛡️ ON</span></td>
-    <td class="col-result">59.18 Gbps</td>
-    <td class="col-actions"><a href="20260603_142655/report_20260603_142655.html" class="btn btn-report" target="_blank">📊</a></td>
+    <td class="col-scenario">West-East NDR Binary Search <span class='text-muted'>[CAP2_NDR_WE]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">97.42 Gbps</td>
+    <td class="col-actions"><a href="20261201_181213/report_20261201_181213.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261201_162736</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Success / Limit Found">🟢</td>
+    <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">1 200 000 CPS</td>
+    <td class="col-actions"><a href="20261201_162736/report_20261201_162736.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261201_155849</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Success / Limit Found">🟢</td>
+    <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">1 350 000 CPS</td>
+    <td class="col-actions"><a href="20261201_155849/report_20261201_155849.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261201_143000</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed / Drops Detected">🔴</td>
+    <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">1 250 000 CPS</td>
+    <td class="col-actions"><a href="20261201_143000/report_20261201_143000.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261201_142030</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed / Drops Detected">🔴</td>
+    <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">1 400 000 CPS</td>
+    <td class="col-actions"><a href="20261201_142030/report_20261201_142030.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261201_141248</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed / Drops Detected">🔴</td>
+    <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">1 450 000 CPS</td>
+    <td class="col-actions"><a href="20261201_141248/report_20261201_141248.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261201_133426</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Success / Limit Found">🟢</td>
+    <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">1 450 000 CPS</td>
+    <td class="col-actions"><a href="20261201_133426/report_20261201_133426.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
         </tbody>
     </table>
 </div>
 
-<div class="day-group">
-    <div class="day-header">02 Jun 2026 <span class="weekday">Tuesday</span></div>
-    <table>
-        <thead>
-            <tr>
-                <th class="col-id">Session ID</th>
-                <th class="col-dut">DUT</th>
-                <th class="col-status">St</th>
-                <th class="col-scenario">Scenario</th>
-                <th class="col-sec">IPS/AV</th>
-                <th class="col-result">Peak Load</th>
-                <th class="col-actions">Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            
-<tr>
-    <td class="col-id">20260602_210918</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">Max Concurrent Connections Limit Search <span class='text-muted'>[SYN6_MAX_CC]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">11 863 410 CC</td>
-    <td class="col-actions"><a href="20260602_210918/report_20260602_210918.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260602_210714</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Failed / Drops Detected">🔴</td>
-    <td class="col-scenario">UDP PPS Peak Forwarding Rate Search <span class='text-muted'>[SYN4_UDP_PPS_PFR]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">748.40 Kpps</td>
-    <td class="col-actions"><a href="20260602_210714/report_20260602_210714.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260602_203555</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">North-South NDR Binary Search <span class='text-muted'>[CAP1_NDR_NS]</span></td>
-    <td class="col-sec"><span class="badge-on" title="Malware Validation Active">🛡️ ON</span></td>
-    <td class="col-result">60.48 Gbps</td>
-    <td class="col-actions"><a href="20260602_203555/report_20260602_203555.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260602_195148</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">North-South NDR Binary Search <span class='text-muted'>[CAP1_NDR_NS]</span></td>
-    <td class="col-sec"><span class="badge-on" title="Malware Validation Active">🛡️ ON</span></td>
-    <td class="col-result">38.57 Gbps</td>
-    <td class="col-actions"><a href="20260602_195148/report_20260602_195148.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260602_191040</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">North-South NDR Binary Search <span class='text-muted'>[CAP1_NDR_NS]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">105.46 Gbps</td>
-    <td class="col-actions"><a href="20260602_191040/report_20260602_191040.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260602_174749</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">North-South NDR Binary Search <span class='text-muted'>[CAP1_NDR_NS]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">65.22 Gbps</td>
-    <td class="col-actions"><a href="20260602_174749/report_20260602_174749.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260602_161000</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">North-South NDR Binary Search <span class='text-muted'>[CAP1_NDR_NS]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">82.43 Gbps</td>
-    <td class="col-actions"><a href="20260602_161000/report_20260602_161000.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260602_140443</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">North-South NDR Binary Search <span class='text-muted'>[CAP1_NDR_NS]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">89.34 Gbps</td>
-    <td class="col-actions"><a href="20260602_140443/report_20260602_140443.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260602_132722</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">North-South NDR Binary Search <span class='text-muted'>[CAP1_NDR_NS]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">89.21 Gbps</td>
-    <td class="col-actions"><a href="20260602_132722/report_20260602_132722.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260602_125836</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
-    <td class="col-scenario">North-South NDR Binary Search <span class='text-muted'>[CAP1_NDR_NS]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">102.67 Gbps</td>
-    <td class="col-actions"><a href="20260602_125836/report_20260602_125836.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-        </tbody>
-    </table>
-</div>
-
-<div class="day-group">
-    <div class="day-header">01 Jun 2026 <span class="weekday">Monday</span></div>
-    <table>
-        <thead>
-            <tr>
-                <th class="col-id">Session ID</th>
-                <th class="col-dut">DUT</th>
-                <th class="col-status">St</th>
-                <th class="col-scenario">Scenario</th>
-                <th class="col-sec">IPS/AV</th>
-                <th class="col-result">Peak Load</th>
-                <th class="col-actions">Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            
-<tr>
-    <td class="col-id">20260601_210016</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Failed / Drops Detected">🔴</td>
-    <td class="col-scenario">North-South NDR Binary Search <span class='text-muted'>[CAP1_NDR_NS]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">75.20 Gbps</td>
-    <td class="col-actions"><a href="20260601_210016/report_20260601_210016.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260601_204707</td>
-    <td class="col-dut">PT NGFW 2050 (v.1.10.2)</td>
-    <td class="col-status" title="Failed / Drops Detected">🔴</td>
-    <td class="col-scenario">UDP PPS Peak Forwarding Rate Search <span class='text-muted'>[SYN4_UDP_PPS_PFR]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">744.31 Kpps</td>
-    <td class="col-actions"><a href="20260601_204707/report_20260601_204707.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260601_184428</td>
-    <td class="col-dut">--=Calibration run=--</td>
-    <td class="col-status" title="Failed / Drops Detected">🔴</td>
-    <td class="col-scenario">UDP PPS Peak Forwarding Rate Search <span class='text-muted'>[SYN4_UDP_PPS_PFR]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">0.00 Kpps</td>
-    <td class="col-actions"><a href="20260601_184428/report_20260601_184428.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260601_184029</td>
-    <td class="col-dut">--=Calibration run=--</td>
-    <td class="col-status" title="Failed / Drops Detected">🔴</td>
-    <td class="col-scenario">UDP PPS Peak Forwarding Rate Search <span class='text-muted'>[SYN4_UDP_PPS_PFR]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">0.00 Kpps</td>
-    <td class="col-actions"><a href="20260601_184029/report_20260601_184029.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-<tr>
-    <td class="col-id">20260601_183615</td>
-    <td class="col-dut">--=Calibration run=--</td>
-    <td class="col-status" title="Failed / Drops Detected">🔴</td>
-    <td class="col-scenario">UDP PPS Peak Forwarding Rate Search <span class='text-muted'>[SYN4_UDP_PPS_PFR]</span></td>
-    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">0.00 Kpps</td>
-    <td class="col-actions"><a href="20260601_183615/report_20260601_183615.html" class="btn btn-report" target="_blank">📊</a></td>
-</tr>
-
-        </tbody>
-    </table>
-</div>
-
+    <script>
+        function switchModeTab(evt, panelId) {
+            const card = evt.currentTarget.closest('.summary-card');
+            if (!card) return;
+            card.querySelectorAll('.mode-tab-btn').forEach(btn => btn.classList.remove('active'));
+            card.querySelectorAll('.mode-panel').forEach(panel => panel.classList.remove('active'));
+            evt.currentTarget.classList.add('active');
+            const target = card.querySelector('#' + panelId);
+            if (target) target.classList.add('active');
+        }
+    </script>
 </body>
 </html>

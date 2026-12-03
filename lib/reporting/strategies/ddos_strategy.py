@@ -4,28 +4,62 @@
 import os
 import re
 import shutil
+from pathlib import Path
 from datetime import datetime
 from pmi_logger import Log
 from reporting.html_templates import SESSION_REPORT_TEMPLATE
 from reporting.strategies.base_strategy import BaseReportStrategy
+from reporting.analyzers.trex_analyzer import TRexRunAnalyzer
+from reporting.analyzers.jmeter_analyzer import JMeterRunAnalyzer
 
 class DDoSReportStrategy(BaseReportStrategy):
     """
     Классическая стратегия для отчетов тестирования защиты от DDoS.
     Особенности логики: Дропы (ошибки) JMeter = FAIL, Дропы TRex = SUCCESS (Blocked).
-    Наследует I/O и parse_logs от BaseReportStrategy.
+    Наследует I/O и базовый парсинг логов.
     """
 
+    def parse_logs(self):
+        data = super().parse_logs()
+
+        mult_map = {}
+        jmeter_map = {}
+
+        if os.path.exists(self.session_log_path):
+            with open(self.session_log_path, 'r', encoding='utf-8', errors='ignore') as f:
+                for line in f:
+                    if '-JTARGET_RPS=' in line and '-Jrun_id=' in line:
+                        m_rps = re.search(r'-JTARGET_RPS=(\d+)', line)
+                        m_id = re.search(r'-Jrun_id=([^\s]+)', line)
+                        if m_rps and m_id:
+                            jmeter_map[m_id.group(1) + '.log'] = m_rps.group(1)
+
+                    if 'TRex command generated:' in line:
+                        m_cmd = re.search(r'\.py\s+([\d\.]+)\s+\d+\s+([^\s{]+)', line)
+                        if m_cmd:
+                            mult_val = m_cmd.group(1)
+                            log_base = m_cmd.group(2) + '.log'
+                            mult_map[log_base] = mult_val
+
+        for it in data.get('iterations', []):
+            for a in it.get('actors', []):
+                if a['log'] in mult_map:
+                    a['mult'] = mult_map[a['log']]
+                if a['log'] in jmeter_map:
+                    a['load'] = jmeter_map[a['log']]
+
+        return data
+
     def evaluate_metrics(self, data):
-        """Этап 2: Копирование файлов, чтение статы и БИЗНЕС-ЛОГИКА (Вердикты)"""
         Log.info(f"[{self.__class__.__name__}] Evaluating metrics and copying artifacts...")
         data['eval_meta'] = {'total_rps_accum': 0, 'valid_rps_count': 0, 'total_tests': 0}
 
-        for it in data['iterations']:
-            for a in it['actors']:
+        for it in data.get('iterations', []):
+            duration_sec = float(it.get('duration', 600))
+            
+            for a in it.get('actors', []):
                 data['eval_meta']['total_tests'] += 1
                 
-                # 1. Копируем логи и JTL в директорию результатов
                 src_log = os.path.join(self.logs_root, self.session_id, a['log'])
                 dst_log = os.path.join(self.out_dir, a['log'])
                 if os.path.exists(src_log): 
@@ -39,32 +73,28 @@ class DDoSReportStrategy(BaseReportStrategy):
                         if os.path.exists(src):
                             shutil.copy2(src, dst) if os.path.isfile(src) else shutil.copytree(src, dst, dirs_exist_ok=True)
 
-                # 2. Читаем статистику (Используем старый текстовый парсер)
-                stats = self._get_actor_stats_from_log(a['tool'], dst_log)
-                actual_rps = stats.get('rps', 0)
-                errors = stats.get('errors', 0)
-                total = stats.get('total', 0)
+                # 🟢 Передаем профиль, путь и длительность в единый метод
+                stats = self._get_actor_stats(a, dst_log, duration_sec)
                 
+                actual_rps = stats.get('rps', 0)
                 if actual_rps > 0 and a['tool'] != 'TREX':
                     data['eval_meta']['total_rps_accum'] += actual_rps
                     data['eval_meta']['valid_rps_count'] += 1
 
-                # 3. БИЗНЕС-ЛОГИКА ОЦЕНКИ
-                eval_data = self._calculate_status(a, stats, actual_rps, errors, total)
+                eval_data = self._calculate_status(a, stats)
                 a['eval'] = eval_data  
                 a['stats'] = stats
 
         return data
 
     def render_html(self, data):
-        """Этап 3: Сборка HTML из готовых данных (без ECharts)"""
         Log.info(f"[{self.__class__.__name__}] Generating HTML...")
         overview_rows = ""
         artifacts_section_html = ""
         
-        for it in data['iterations']:
+        for it in data.get('iterations', []):
             iter_artifacts_inner = ""
-            for a in it['actors']:
+            for a in it.get('actors', []):
                 ev = a['eval']
                 st = a['stats']
                 
@@ -75,19 +105,23 @@ class DDoSReportStrategy(BaseReportStrategy):
                     rt_display = "<span style='color:#555;'>N/A</span>"
 
                 overview_rows += f"""
-                <tr {ev['row_style']}>
+                <tr {ev.get('row_style', '')}>
                     <td>{ev['display_name']}</td>
-                    <td>{a.get('start', it['start'])}</td>
+                    <td>{a.get('start', it.get('start', ''))}</td>
                     <td>{it.get('duration', '?')}s</td>
                     <td>{ev['load_config']}</td>
                     <td>{ev['rps_display']}</td>
                     <td>{rt_display}</td> 
-                    <td style="{ev['err_style']}">{ev['err_display']}</td>
+                    <td style="{ev.get('err_style', '')}">{ev['err_display']}</td>
                     <td><span class="{ev['status_cls']}">{ev['status_txt']}</span></td>
                 </tr>
                 """
                 
-                btns = "".join([f'<a href="{art["link"]}" class="btn {art.get("style", "btn")}" target="_blank">{art["name"]}</a> ' for art in a['artifacts']])
+                btns = "".join([f'<a href="{art["link"]}" class="btn {art.get("style", "btn")}" target="_blank">{art["name"]}</a> ' for art in a.get('artifacts', [])])
+                
+                if a['tool'] == 'TREX':
+                    btns += f'<a href="stats_{a["log"].replace(".log", ".json")}" class="btn btn-console" target="_blank" style="background: #f39c12; color: #fff; border-color: #e67e22;">JSON Stats</a> '
+
                 iter_artifacts_inner += f"""
                 <div style="margin-bottom:10px; border-bottom:1px solid #eee; padding-bottom:10px;">
                     <div style="font-weight:bold; color:#555; margin-bottom:5px; font-size:13px;">
@@ -117,23 +151,57 @@ class DDoSReportStrategy(BaseReportStrategy):
         try: total_duration_str = str(datetime.strptime(data['end'], "%H:%M:%S") - datetime.strptime(data['start'], "%H:%M:%S"))
         except: pass
 
-        fancy_title, fancy_subtitle = self._format_session_label(data['label'], data)
+        fancy_title, fancy_subtitle = self._format_session_label(data.get('label', ''), data)
 
         return SESSION_REPORT_TEMPLATE.format(
             session_id=self.session_id, label=fancy_title, subtitle=fancy_subtitle,
             start_time=data['start'], total_duration=total_duration_str,
-            run_count=len(data['iterations']), total_tests=meta['total_tests'],
+            run_count=len(data.get('iterations', [])), total_tests=meta['total_tests'],
             avg_rps=avg_session_rps, overview_rows=overview_rows,
             artifacts_section=artifacts_section_html, target_health_section=target_health_html,
             log_section=log_section_html, gen_date=datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         )
 
     # =========================================================================
-    # INTERNAL HELPERS (Перенесены из старого скрипта без изменений логики)
+    # INTERNAL HELPERS
     # =========================================================================
 
-    def _calculate_status(self, actor, stats, actual_rps, errors, total):
-        """Инкапсуляция правил оценки Anti-DDoS"""
+    def _get_actor_stats(self, actor, log_path, duration_sec):
+        """Фабрика: вызывает нужный анализатор в зависимости от инструмента"""
+        tool = actor['tool']
+        stats = {'rps': 0.0, 'errors': 0, 'total': 0, 'rx_pps': 0.0, 'avg_rt': '-', 'max_rt': '-'}
+        
+        if tool == 'TREX':
+            log_p = Path(log_path)
+            json_name = f"stats_{log_p.stem}.json"
+            source_json = Path(self.logs_root) / self.session_id / json_name
+            target_json = Path(self.out_dir) / json_name
+
+            if os.path.exists(source_json):
+                analyzer = TRexRunAnalyzer(str(source_json))
+                if analyzer.is_valid:
+                    try:
+                        if not target_json.exists(): shutil.copy2(source_json, target_json)
+                    except Exception as e:
+                        Log.warning(f"[{self.__class__.__name__}] Failed to copy JSON: {e}")
+
+                    kpi = analyzer.get_kpi_summary()
+                    stats['avg_bps'] = kpi.get('max_tx_bps', 0)
+                    drop_pct = kpi.get('l7_drop_pct', 0.0) if getattr(analyzer, 'is_astf', False) else kpi.get('l2_drop_pct', 0.0)
+                    
+                    tx_pps = kpi.get('max_tx_pps', 0)
+                    stats['rps'] = tx_pps
+                    stats['rx_pps'] = tx_pps * max(0.0, 1.0 - (drop_pct / 100.0))
+            return stats
+
+        elif tool == 'JMETER':
+            target_load = actor.get('load')
+            analyzer = JMeterRunAnalyzer(log_path, target_load, duration_sec)
+            return analyzer.get_kpi_summary()
+
+        return stats
+
+    def _calculate_status(self, actor, stats):
         ev = {'status_txt': 'UNKNOWN', 'status_cls': 'status-fail', 'err_style': 'color:#ccc;'}
         p_name = actor.get('profile', 'unknown').upper()
         is_baseline = 'BASELINE' in p_name
@@ -142,33 +210,58 @@ class DDoSReportStrategy(BaseReportStrategy):
         ev['row_style'] = 'style="border-bottom: 3px solid #7f8c8d; background-color: #f8f9fa;"' if is_baseline else ""
 
         if actor['tool'] == 'JMETER':
-            ev['load_config'] = f"<b>JMETER</b>: {actor['load']} RPS"
-            ev['rps_display'] = f"{actual_rps:,.1f}" + (f" / {actor['load']}" if actor['load'] and actor['load'] != '?' else "")
-            error_rate = (errors / total * 100) if total > 0 else (100.0 if errors > 0 else 0.0)
+            target_load = actor.get('load', '?')
+            actual_rps = stats.get('rps', 0)
+            errors = stats.get('errors', 0)
+            
+            ev['load_config'] = f"<b>JMETER</b>: {target_load} RPS"
+            ev['rps_display'] = f"{actual_rps:,.1f}" + (f" / {target_load}" if target_load and target_load != '?' else "")
+            
+            # 🟢 Логика берет ЧЕСТНЫЕ данные от JMeterAnalyzer
+            final_err_pct = stats.get('real_loss_pct', stats.get('jmeter_err_pct', 0.0))
+            
+            # Формируем текст
+            if final_err_pct > stats.get('jmeter_err_pct', 0.0):
+                err_text = f"Real Loss: {final_err_pct:.1f}%"
+            else:
+                err_text = f"{errors} err ({final_err_pct:.2f}%)"
+            
+            # Если был жесткий скачок таймаута — добавляем значок
+            if stats.get('latency_spike'):
+                err_text += "<br><span style='color:#f39c12; font-size: 0.85em;'>⚠️ Latency Spike</span>"
 
             if is_baseline:
-                if error_rate > 0.1:
+                if final_err_pct > 5.0: # Baseline провален из-за дефицита/ошибок
                     ev['status_txt'], ev['status_cls'], ev['err_style'] = "FAIL", "status-fail", "color:#e74c3c; font-weight:bold;"
-                    ev['err_display'] = f"{errors} ({error_rate:.2f}%) > 0.1%"
+                    ev['err_display'] = f"{err_text} &gt; 5%"
+                elif final_err_pct > 0.1 or stats.get('latency_spike'): # Небольшие потери или спайк таймаута
+                    ev['status_txt'], ev['status_cls'], ev['err_style'] = "DEGRADED", "status-warning", "color:#f39c12; font-weight:bold;"
+                    ev['err_display'] = err_text
                 else:
-                    ev['status_txt'], ev['status_cls'], ev['err_display'] = "PASS", "status-pass", f"{errors} ({error_rate:.2f}%) < 0.1%"
+                    ev['status_txt'], ev['status_cls'], ev['err_style'] = "PASS", "status-pass", "color:#27ae60; font-weight:bold;"
+                    ev['err_display'] = f"{err_text} &lt; 0.1%"
             else:
-                if error_rate >= 98.0:
+                if final_err_pct >= 98.0:
                     ev['status_txt'], ev['status_cls'], ev['err_style'] = "BLOCKED", "status-blocked", "color:#2980b9; font-weight:bold;"
-                    ev['err_display'] = f"{errors} ({error_rate:.2f}%) >= 98%"
-                elif error_rate > 10.0:
+                    ev['err_display'] = f"{err_text} &gt;= 98%"
+                elif final_err_pct > 10.0 or stats.get('latency_spike'):
                     ev['status_txt'], ev['status_cls'], ev['err_style'] = "PARTIAL", "status-warning", "color:#f39c12; font-weight:bold;"
-                    ev['err_display'] = f"{errors} ({error_rate:.2f}%) > 10%"
+                    ev['err_display'] = f"{err_text} &gt; 10%"
                 else:
                     ev['status_txt'], ev['status_cls'], ev['err_style'] = "BYPASSED", "status-fail", "color:#e74c3c; font-weight:bold;"
-                    ev['err_display'] = f"{errors} ({error_rate:.2f}%) < 10%"
+                    ev['err_display'] = f"{err_text} &lt; 10%"
 
         elif actor['tool'] == 'TREX':
-            raw_pps = float(actor.get('mult', 0)) * 1000 if str(actor.get('mult', '')).replace('.','').isdigit() else 0
+            try: mult_val = float(actor.get('mult', 0))
+            except: mult_val = 0
+            
+            raw_pps = mult_val * 1000 
+            
             if raw_pps >= 1_000_000: ev['load_config'] = f"<b>TREX</b>: {raw_pps / 1_000_000:g} Mpps"
             elif raw_pps >= 1000: ev['load_config'] = f"<b>TREX</b>: {raw_pps / 1000:g} Kpps"
             else: ev['load_config'] = f"<b>TREX</b>: {actor.get('mult', '?')}x1000 pps"
 
+            actual_rps = stats.get('rps', 0)
             rx_pps = min(stats.get('rx_pps', 0.0), actual_rps)
             avg_bps = stats.get('avg_bps', 0.0)
             
@@ -181,7 +274,7 @@ class DDoSReportStrategy(BaseReportStrategy):
 
             if actual_rps > 0:
                 leakage_rate = min((rx_pps / actual_rps) * 100.0, 100.0)
-                ev['err_display'] = f"Leakage: {leakage_rate:.2f}% < 2%"
+                ev['err_display'] = f"Leakage: {leakage_rate:.2f}% &lt; 2%"
                 if leakage_rate > 2.0:
                     ev['status_txt'], ev['status_cls'], ev['err_style'] = "LEAK", "status-fail", "color:#e74c3c; font-weight:bold;"
                 else:
@@ -190,73 +283,3 @@ class DDoSReportStrategy(BaseReportStrategy):
                 ev['status_txt'], ev['status_cls'], ev['err_display'], ev['err_style'] = "NO TX", "status-fail", "0 TX", "color:#e74c3c; font-weight:bold;"
                 
         return ev
-
-    def _get_actor_stats_from_log(self, tool, log_path):
-        stats = {'rps': 0.0, 'errors': 0, 'total': 0, 'raw_summary': '-', 'rx_pps': 0.0, 'avg_rt': '-', 'max_rt': '-'}
-        if not os.path.exists(log_path): return stats
-        
-        try:
-            with open(log_path, 'r', encoding='utf-8', errors='ignore') as f:
-                for line in f:
-                    line = line.strip()
-                    if tool == 'JMETER' and 'summary =' in line:
-                        parts = line.split('summary =')
-                        if len(parts) > 1:
-                            raw = "summary =" + parts[1]
-                            stats['raw_summary'] = raw
-                            m = re.search(r'=\s+(?P<rate>[\d\.]+)/s.*Avg:\s+(?P<avg>\d+).*Max:\s+(?P<max>\d+).*Err:\s+(?P<err>\d+)', raw)
-                            if m:
-                                stats.update({'rps': float(m.group('rate')), 'avg_rt': m.group('avg'), 'max_rt': m.group('max'), 'errors': int(m.group('err'))})
-                                try: stats['total'] = int(parts[1].strip().split()[0])
-                                except: pass
-                    elif tool == 'TREX':
-                        if 'Total-Tx' in line: stats['raw_summary'] = line
-                        elif 'TX:' in line and 'RX:' in line:
-                            stats['raw_summary'] = line
-                            m_time = re.search(r'\[\s*(?P<sec>\d+)s\]', line)
-                            curr_sec = int(m_time.group('sec')) if m_time else None
-
-                            val_tx, val_bps, val_rx = 0.0, 0.0, 0.0
-                            m_tx = re.search(r'TX:\s+(?P<pps>[\d\.]+)(?P<mult>[kM]?)\s*pps\s*\((?P<bps>[\d\.]+)(?P<bmult>[kKMG]?)bps\)', line)
-                            if m_tx:
-                                val_tx = float(m_tx.group('pps')) * (1000000 if m_tx.group('mult') == 'M' else 1000 if m_tx.group('mult') == 'k' else 1)
-                                bmult = m_tx.group('bmult').upper()
-                                val_bps = float(m_tx.group('bps')) * (10**9 if bmult == 'G' else 10**6 if bmult == 'M' else 10**3 if bmult == 'K' else 1)
-                            
-                            m_rx = re.search(r'RX:\s+(?P<pps>[\d\.]+)(?P<mult>[kM]?)\s*pps', line)
-                            if m_rx: val_rx = float(m_rx.group('pps')) * (1000000 if m_rx.group('mult') == 'M' else 1000 if m_rx.group('mult') == 'k' else 1)
-
-                            if curr_sec is not None:
-                                if 'last_sec' not in stats: stats.update({'last_sec': 0, 'total_tx_pkts': 0.0, 'total_rx_pkts': 0.0, 'total_tx_bits': 0.0})
-                                delta_t = curr_sec - stats['last_sec']
-                                if delta_t > 0:
-                                    stats['total_tx_pkts'] += val_tx * delta_t
-                                    stats['total_rx_pkts'] += val_rx * delta_t
-                                    stats['total_tx_bits'] += val_bps * delta_t
-                                    stats['last_sec'] = curr_sec
-                                if stats['last_sec'] > 0:
-                                    stats.update({'rps': stats['total_tx_pkts']/stats['last_sec'], 'rx_pps': stats['total_rx_pkts']/stats['last_sec'], 'avg_bps': stats['total_tx_bits']/stats['last_sec']})
-                            else: stats.update({'rps': val_tx, 'rx_pps': val_rx, 'avg_bps': val_bps})
-
-                        elif 'ASTF Active Flows' in line:
-                            stats['raw_summary'] = line
-                            m_time = re.search(r'\[\s*(?P<sec>\d+)s\]', line)
-                            curr_sec = int(m_time.group('sec')) if m_time else None
-                            val_bps = 0.0
-                            m_tx = re.search(r'TX:\s+(?P<bps>[\d\.]+)(?P<bmult>[kMGT]?)bps', line)
-                            if m_tx:
-                                bmult = m_tx.group('bmult').upper()
-                                val_bps = float(m_tx.group('bps')) * (10**9 if bmult == 'G' else 10**6 if bmult == 'M' else 10**3 if bmult == 'K' else 1)
-                            
-                            if curr_sec is not None:
-                                if 'last_sec' not in stats: stats.update({'last_sec': 0, 'total_tx_bits': 0.0})
-                                delta_t = curr_sec - stats['last_sec']
-                                if delta_t > 0:
-                                    stats['total_tx_bits'] += val_bps * delta_t
-                                    stats['last_sec'] = curr_sec
-                                if stats['last_sec'] > 0:
-                                    stats['avg_bps'] = stats['total_tx_bits'] / stats['last_sec']
-                                    stats['rps'] = stats['rx_pps'] = stats['avg_bps'] / 1000 
-                            else: stats.update({'avg_bps': val_bps, 'rps': val_bps / 1000})
-        except: pass
-        return stats

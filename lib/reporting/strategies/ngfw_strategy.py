@@ -5,7 +5,7 @@ import re
 import os
 import shutil
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from pmi_logger import Log
@@ -264,6 +264,11 @@ class NGFWReportStrategy(BaseReportStrategy):
         warn_limit = float(thresholds.get('warn', 0.05))
         fatal_limit = float(thresholds.get('fatal', 0.1))
         
+        # === ДОБАВЛЯЕМ ЧТЕНИЕ PDR ИЗ МАНИФЕСТА ===
+        pdr_stateless = float(thresholds.get('pdr_stateless', 0.1))
+        pdr_stress = float(thresholds.get('pdr_stress', 5.0))
+        # ========================================
+
         ev['hc_icon'] = actor.get('hc_icon', '-')
 
         # Динамическое форматирование сверхмалых процентов
@@ -323,97 +328,102 @@ class NGFWReportStrategy(BaseReportStrategy):
             lat_ms = stats.get('latency_ms', 0.0)
             ev['response_time'] = f"{lat_ms:.2f} ms" if lat_ms > 0 else "N/A"
 
+            # === ПАТЧ: ДИНАМИЧЕСКИЙ ВЫБОР SLA-ЛИМИТА ===
+            # (Вычисляем лимиты заранее, до ветвления логики отображения)
+            # ФИКС: Используем is_attack_profile, так как session_has_dos тут недоступна
+            if is_pps_test:
+                current_fatal_limit = pdr_stress if is_attack_profile else pdr_stateless
+                current_warn_limit = current_fatal_limit * 0.5
+            else:
+                current_fatal_limit = fatal_limit
+                current_warn_limit = warn_limit
+            # ===========================================
+
+            # 🟢 ВЕТВЛЕНИЕ ПО ТИПАМ ПРОФИЛЕЙ TRex (Один уровень вложенности)
             if is_attack_profile:
                 ev['status_txt'], ev['status_cls'] = "ATTACK", "status-blocked"
                 ev['err_style'] = "color:#8e44ad; font-weight:bold;"
                 ev['err_display'] = f"Flood Drops: {drops} ({format_pct(drop_pct)}%)"
-                # Заменяем иконку хелсчека (TRex тут атакующий, а не жертва)
                 ev['hc_icon'] = '<span title="Attack Generator">🗡️ Attacker</span>'
+                
+            elif 'max_cc' in p_name.lower():
+                # 🟢 НОВАЯ ЛОГИКА: Интеллектуальный поиск точки излома емкости (MAX_CC)
+                ts_flows = stats.get('time_series', {}).get('active_flows', [])
+                ts_drops = stats.get('time_series', {}).get('drops', [])
+                
+                real_max_cc = 0
+                break_drops = 0
+                limit_hit = False
+                
+                for i in range(len(ts_flows)):
+                    c_flows = ts_flows[i]
+                    c_drops = ts_drops[i]
+                    
+                    allowed_drops = max(10, c_flows * (current_fatal_limit / 100.0))
+                    
+                    if c_drops > allowed_drops:
+                        limit_hit = True
+                        break_drops = c_drops
+                        break
+                    
+                    if c_flows > real_max_cc:
+                        real_max_cc = c_flows
+                
+                if not limit_hit and ts_drops:
+                    break_drops = max(ts_drops)
+
+                cc_formatted = f"{real_max_cc/1e6:.2f}M" if real_max_cc >= 1e6 else f"{real_max_cc:,.0f}".replace(',', ' ')
+                ev['real_max_cc'] = real_max_cc
+                
+                if limit_hit or (real_max_cc == 0):
+                    ev['status_txt'], ev['status_cls'] = "LIMIT FOUND", "status-warning" 
+                    ev['err_style'] = "color:#8e44ad; font-weight:bold;" 
+                    ev['err_display'] = f"Capped at ~{cc_formatted} CC<br><span style='font-size:0.8em; color:#e74c3c;'>Broke at {break_drops} drops</span>"
+                    ev['hc_icon'] = '<span title="State Table Exhausted" style="color:#8e44ad; font-weight:bold; font-size:1.1em;">🚧 Exhausted</span>'
+                else:
+                    ev['status_txt'], ev['status_cls'] = "NOT REACHED", "status-pass" 
+                    ev['err_style'] = "color:#27ae60; font-weight:bold;"
+                    ev['err_display'] = f"Peak: {cc_formatted} CC<br><span style='font-size:0.8em; color:#7f8c8d;'>Steady State: {break_drops} drops</span>"
+                    ev['hc_icon'] = '<span title="Capacity Not Reached" style="color:#27ae60; font-weight:bold; font-size:1.1em;">✅ Stable</span>'
+                    
             else:
+                # 🟢 СТАНДАРТНАЯ ЛОГИКА ДЛЯ ВСЕХ ОСТАЛЬНЫХ ТЕСТОВ (NDR, IPS и т.д.)
                 if is_ips:
                     malware_pct = (malware_drops / malware_tx * 100.0) if malware_tx > 0 else 0.0
-                    
                     ev['err_display'] = (
                         f"Legit Drops: {drops} ({format_pct(drop_pct)}%)<br>"
                         f"<span style='color:#696969; font-size:0.8em; font-style:italic;'>"
                         f"Malware Blocked: {malware_drops} ({malware_pct:.1f}%)</span>"
                     )
-
-                    # Строгая Data-Plane логика (игнорируем Control Plane, как в sc_logic.py)
-                    if drop_pct >= fatal_limit:
-                        ev['status_txt'], ev['status_cls'] = "DoS", "status-fail"
-                        ev['err_style'] = "color:#e74c3c; font-weight:bold;"
-                    elif drop_pct >= warn_limit:
-                        ev['status_txt'], ev['status_cls'] = "DEGRADED", "status-warning"
-                        ev['err_style'] = "color:#f39c12; font-weight:bold;"
-                    else:
+                else:
+                    ev['err_display'] = f"Drops: {drops} ({format_pct(drop_pct)}%)" 
+                
+                # Строгая Data-Plane логика
+                if drop_pct >= current_fatal_limit:
+                    ev['status_txt'], ev['status_cls'] = "DoS", "status-fail" if is_pps_test else ("FAIL", "status-fail")
+                    ev['err_style'] = "color:#e74c3c; font-weight:bold;"
+                    # 🟢 МАТЕМАТИКА ПЕРЕОПРЕДЕЛЯЕТ ТЕКСТОВЫЙ ЛОГ
+                    ev['hc_icon'] = '<span title="Data Plane Overwhelmed" style="color:#e74c3c; font-weight:bold;">💀 DP Fatal</span>'
+                    
+                elif drop_pct >= current_warn_limit:
+                    ev['status_txt'], ev['status_cls'] = "DEGRADED", "status-warning"
+                    ev['err_style'] = "color:#f39c12; font-weight:bold;"
+                    if 'Pass' in ev.get('hc_icon', ''): 
+                        ev['hc_icon'] = '<span title="Data Plane Degraded" style="color:#f39c12; font-weight:bold;">⚠️ Degraded</span>'
+                        
+                else:
+                    if is_ips:
                         if malware_drops > 0:
                             ev['status_txt'], ev['status_cls'] = "SECURED", "status-blocked"
                             ev['err_style'] = "color:#2980b9; font-weight:bold;"
                         else:
                             ev['status_txt'], ev['status_cls'] = "BYPASSED", "status-fail"
                             ev['err_style'] = "color:#e74c3c; font-weight:bold;"
-                # 🟢 НОВАЯ ЛОГИКА: Интеллектуальный поиск точки излома емкости (MAX_CC)
-                elif 'max_cc' in p_name.lower():
-                    ts_flows = stats.get('time_series', {}).get('active_flows', [])
-                    ts_drops = stats.get('time_series', {}).get('drops', [])
-                    
-                    real_max_cc = 0
-                    break_drops = 0
-                    limit_hit = False
-                    
-                    # Идем по оси времени (как на графике)
-                    for i in range(len(ts_flows)):
-                        c_flows = ts_flows[i]
-                        c_drops = ts_drops[i]
-                        
-                        # Считаем, сколько дропов нам разрешено иметь в эту секунду
-                        # Берем минимум 10, чтобы микро-скачок не зарубил тест раньше времени
-                        allowed_drops = max(10, c_flows * (fatal_limit / 100.0))
-                        
-                        if c_drops > allowed_drops:
-                            limit_hit = True
-                            break_drops = c_drops # Запоминаем, сколько дропов было в момент смерти
-                            break # 🛑 Фаервол сдох! Останавливаем счетчик
-                        
-                        if c_flows > real_max_cc:
-                            real_max_cc = c_flows
-                    
-                    # Если лимит не пробит, берем просто максимум дропов (для Steady State)
-                    if not limit_hit and ts_drops:
-                        break_drops = max(ts_drops)
-
-                    # Форматируем красивую циферку
-                    cc_formatted = f"{real_max_cc/1e6:.2f}M" if real_max_cc >= 1e6 else f"{real_max_cc:,.0f}".replace(',', ' ')
-                    
-                    # Сохраняем это честное значение в eval, чтобы потом и в шапку его подставить
-                    ev['real_max_cc'] = real_max_cc
-                    
-                    if limit_hit or (real_max_cc == 0):
-                        # Потолок достигнут и пробит
-                        ev['status_txt'], ev['status_cls'] = "LIMIT FOUND", "status-warning" 
-                        ev['err_style'] = "color:#8e44ad; font-weight:bold;" 
-                        ev['err_display'] = f"Capped at ~{cc_formatted} CC<br><span style='font-size:0.8em; color:#e74c3c;'>Broke at {break_drops} drops</span>"
-                        ev['hc_icon'] = '<span title="State Table Exhausted" style="color:#8e44ad; font-weight:bold; font-size:1.1em;">🚧 Exhausted</span>'
-                    else:
-                        # Влили всё, фаервол не упал
-                        ev['status_txt'], ev['status_cls'] = "NOT REACHED", "status-pass" 
-                        ev['err_style'] = "color:#27ae60; font-weight:bold;"
-                        ev['err_display'] = f"Peak: {cc_formatted} CC<br><span style='font-size:0.8em; color:#7f8c8d;'>Steady State: {break_drops} drops</span>"
-                        ev['hc_icon'] = '<span title="Capacity Not Reached" style="color:#27ae60; font-weight:bold; font-size:1.1em;">✅ Stable</span>'
-                else:
-                    ev['err_display'] = f"Drops: {drops} ({format_pct(drop_pct)}%)" 
-                    
-                    if drop_pct >= fatal_limit:
-                        ev['status_txt'], ev['status_cls'] = "DoS", "status-fail"
-                        ev['err_style'] = "color:#e74c3c; font-weight:bold;"
-                    elif drop_pct >= warn_limit:
-                        ev['status_txt'], ev['status_cls'] = "DEGRADED", "status-warning"
-                        ev['err_style'] = "color:#f39c12; font-weight:bold;"
+                            ev['hc_icon'] = '<span title="Security Bypass" style="color:#e74c3c; font-weight:bold;">❌ Bypass</span>'
                     else:
                         ev['status_txt'], ev['status_cls'] = "PASS", "status-pass"
                         ev['err_style'] = "color:#27ae60; font-weight:bold;"
-                
+                        
         return ev
 
     def render_html(self, data):
@@ -909,10 +919,28 @@ class NGFWReportStrategy(BaseReportStrategy):
             zb_token = "ba77f0cfabc7f48fc51d354dce3f763a281673a8293f57a9c39ab5a88bcc9c79"  # ВПИШИ СЮДА ТОКЕН!
             zb_tag = "ActiveDUT"
 
-            # ИДЕАЛЬНОЕ вычисление таймфрейма
+            # ИДЕАЛЬНОЕ вычисление таймфрейма (с учетом тестов >24ч и перехода через полночь)
             session_date = self.session_id.split('_')[0] 
-            start_ts = int(datetime.strptime(f"{session_date} {data['start']}", "%Y%m%d %H:%M:%S").timestamp())
-            end_ts = int(datetime.strptime(f"{session_date} {data['end']}", "%Y%m%d %H:%M:%S").timestamp())
+            
+            start_dt = datetime.strptime(f"{session_date} {data['start']}", "%Y%m%d %H:%M:%S")
+            start_ts = int(start_dt.timestamp())
+            
+            # Считаем реальные переходы через полночь по логу сессии
+            days_added = 0
+            last_t = data['start']
+            if hasattr(self, 'session_log_path') and os.path.exists(self.session_log_path):
+                with open(self.session_log_path, 'r', encoding='utf-8', errors='ignore') as f:
+                    for line in f:
+                        if len(line) > 8 and line[2] == ':' and line[5] == ':':
+                            curr_t = line[:8]
+                            # Детектим скачок времени (23:59:xx -> 00:00:xx)
+                            if curr_t < last_t and last_t.startswith('23') and curr_t.startswith('00'):
+                                days_added += 1
+                            last_t = curr_t
+                            
+            end_dt = datetime.strptime(f"{session_date} {data['end']}", "%Y%m%d %H:%M:%S") + timedelta(days=days_added)
+            end_ts = int(end_dt.timestamp())
+            
             start_ts -= 30
             end_ts += 30
 
@@ -1062,10 +1090,45 @@ class NGFWReportStrategy(BaseReportStrategy):
             fatal_val = str(float(thresholds.get('fatal', 0.1)))
 
         total_duration_str = "~"
-        try: 
-            total_duration_str = str(datetime.strptime(data['end'], "%H:%M:%S") - datetime.strptime(data['start'], "%H:%M:%S"))
-        except Exception: 
-            pass
+        try:
+            
+            # 1. Извлекаем абсолютную точку старта из session_id (например, 20261113_214930)
+            start_dt = datetime.strptime(self.session_id, "%Y%m%d_%H%M%S")
+            
+            # 2. Считаем реальные переходы через полночь по логу (для тестов любой длины)
+            days_added = 0
+            last_t = start_dt.strftime("%H:%M:%S")
+            
+            if hasattr(self, 'session_log_path') and os.path.exists(self.session_log_path):
+                with open(self.session_log_path, 'r', encoding='utf-8', errors='ignore') as f:
+                    for line in f:
+                        # Проверяем, что строка начинается с таймстемпа HH:MM:SS
+                        if len(line) > 8 and line[2] == ':' and line[5] == ':':
+                            curr_t = line[:8]
+                            # Детектим переход через полночь
+                            if curr_t < last_t and last_t.startswith('23') and curr_t.startswith('00'):
+                                days_added += 1
+                            last_t = curr_t
+            
+            # 3. Собираем точную дату и время конца
+            end_time = datetime.strptime(data['end'], "%H:%M:%S").time()
+            end_dt = datetime.combine(start_dt.date() + timedelta(days=days_added), end_time)
+            
+            # 4. Вычисляем честную дельту
+            delta = end_dt - start_dt
+            
+            hours, remainder = divmod(delta.total_seconds(), 3600)
+            minutes, seconds = divmod(remainder, 60)
+            
+            if hours > 0:
+                total_duration_str = f"{int(hours)}h {int(minutes)}m {int(seconds)}s"
+            elif minutes > 0:
+                total_duration_str = f"{int(minutes)}m {int(seconds)}s"
+            else:
+                total_duration_str = f"{int(seconds)}s"
+                
+        except Exception as e:
+            Log.warning(f"[{self.__class__.__name__}] Failed to calculate total duration: {e}")
         
         dut_label = meta.get('dut_label')
         description = meta.get('description')

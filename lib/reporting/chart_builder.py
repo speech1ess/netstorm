@@ -45,14 +45,28 @@ class VictoriaMetricsClient:
     def query_range(self, query: str, start_ts: int, end_ts: int, step: str = "1s") -> Tuple[List[int], List[float]]:
         """
         Выполняет запрос query_range к VictoriaMetrics.
+        Автоматически адаптирует шаг (step), чтобы не превысить лимит точек БД при долгих тестах.
         
         :param query: Строка PromQL запроса.
         :param start_ts: Unix timestamp начала выборки.
         :param end_ts: Unix timestamp конца выборки.
-        :param step: Шаг агрегации (по умолчанию "1s").
+        :param step: Базовый шаг агрегации (по умолчанию "1s"). Перезаписывается для длинных тестов.
         :return: Кортеж из двух списков: (timestamps_ms, values).
                  Таймстемпы отдаются в миллисекундах для нативной совместимости с JS (ECharts).
         """
+        # --- ЗАЩИТА ОТ 422 UNPROCESSABLE ENTITY ---
+        # Вычисляем длительность в секундах
+        duration_sec = end_ts - start_ts
+        
+        # Разрешенный максимум точек на график (чтобы и база не легла, и график не тупил в браузере)
+        MAX_POINTS = 3000
+        
+        # Если при базовом step=1s точек получается больше максимума, динамически увеличиваем шаг
+        if duration_sec > MAX_POINTS:
+            calculated_step = max(1, int(duration_sec / MAX_POINTS))
+            step = f"{calculated_step}s"
+        # ------------------------------------------
+
         url = f"{self.base_url}/api/v1/query_range"
         params = {
             'query': query, 
@@ -60,6 +74,7 @@ class VictoriaMetricsClient:
             'end': end_ts, 
             'step': step
         }
+        
         try:
             response = requests.get(url, params=params, timeout=10)
             response.raise_for_status()

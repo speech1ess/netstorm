@@ -272,8 +272,16 @@ def _evaluate_health(runner, step_conf, run_index):
         return "FATAL", 0.0, ping_ok
 
     thresholds = dut_conf.get('thresholds') or {}
-    WARN_LIMIT = float(thresholds.get('warn', 0.05))
-    FATAL_LIMIT = float(thresholds.get('fatal', 0.1))
+    
+    # === ПАТЧ: ДИНАМИЧЕСКИЕ ЛИМИТЫ (RFC 9411 vs RFC 2544) ===
+    # По умолчанию загружаем жесткие лимиты для Stateful/TCP
+    WARN_LIMIT = float(thresholds.get('warn', 0.0005))
+    FATAL_LIMIT = float(thresholds.get('fatal', 0.001))
+    
+    # Загружаем расслабленные лимиты для Stateless/UDP
+    PDR_STATELESS = float(thresholds.get('pdr_stateless', 0.1))
+    PDR_STRESS = float(thresholds.get('pdr_stress', 5.0))
+    # ========================================================
 
     # Выводим кристально чистые логи
     Log.info(f"📊 [Data Plane - L2] Frames TX: {l2_tx} | RX: {l2_rx} | Drops: {l2_drops} ({l2_drop_pct:.4f}%)")
@@ -281,18 +289,24 @@ def _evaluate_health(runner, step_conf, run_index):
     if is_astf:
         Log.info(f"📊 [Data Plane - L7] Legit Sessions TX: {l7_tx} | RX: {l7_rx} | Drops: {l7_drops} ({l7_drop_pct:.4f}%)")
         
-        # 🟢 Выводим статистику IPS, если малварь была в запуске
+        # Выводим статистику IPS, если малварь была в запуске
         if malware_sent > 0:
             block_pct = (ips_blocks / malware_sent) * 100.0
-            SEC_BLOCK_MIN = float(thresholds.get('malware_block', 100.0)) # Исправлена опечатка
+            SEC_BLOCK_MIN = float(thresholds.get('malware_block', 100.0))
             
             Log.info(f"🛡️  [Security Plane] Malware Sent: {malware_sent} | IPS Blocks: {ips_blocks} | Block Rate: {block_pct:.2f}%")
             Log.info(f"⚙️ Limits applied -> WARN: {WARN_LIMIT}%, FATAL: {FATAL_LIMIT}%, SEC_MIN: {SEC_BLOCK_MIN}%")
         else:
             Log.info(f"⚙️ Limits applied -> WARN: {WARN_LIMIT}%, FATAL: {FATAL_LIMIT}%")
+    else:
+        # Логируем какие лимиты применились для Stateless
+        search_string = str(step_conf.get('label', '')).lower()
+        is_stress = any(keyword in search_string for keyword in ["flood", "dos", "storm", "stress"])
+        active_pdr = PDR_STRESS if is_stress else PDR_STATELESS
+        Log.info(f"⚙️ Limits applied (Stateless PDR) -> FATAL: {active_pdr}%")
 
     # =========================================================================
-    # 🟢 4. ЛОГИКА СУДЕЙСТВА: Умный алгоритм (NetSecOPEN / RFC 9411 Style)
+    # 🟢 4. ЛОГИКА СУДЕЙСТВА: Умный алгоритм (NetSecOPEN / RFC 9411 / RFC 2544)
     # =========================================================================
     PANIC_THRESHOLD = 98.0  # Черная дыра (инфраструктура лежит)
     L2_TOLERANCE = 1.0      # Допустимый фон микродропов (TCP Retransmits). Обычно 1%.
@@ -313,14 +327,19 @@ def _evaluate_health(runner, step_conf, run_index):
             if l2_drop_pct > 0 and l7_drop_pct < FATAL_LIMIT:
                 Log.info(f"💡 NetSecOPEN: TCP Stack handled {l2_drop_pct:.4f}% L2 background drops. Judging strictly by L7 Transaction Success Rate.")
     else:
-        # Для Stateless (STL) тестов (чистый UDP флуд) судим только по физике
+        # === ПАТЧ: Судейство для Stateless (STL) тестов ===
         if l2_drop_pct >= PANIC_THRESHOLD:
             Log.error(f"☢️ PANIC: Catastrophic L2 loss detected ({l2_drop_pct:.2f}%).")
             return "CRITICAL", l2_drop_pct, ping_ok
             
         deciding_drop_pct = l2_drop_pct
-        fail_reason = "L2 Frames"
-
+        fail_reason = "L2 Frames (UDP Stateless)"
+        
+        # Динамически переопределяем лимиты оркестратора для текущего прогона
+        search_string = str(step_conf.get('label', '')).lower()
+        is_stress = any(keyword in search_string for keyword in ["flood", "dos", "storm", "stress"])
+        FATAL_LIMIT = PDR_STRESS if is_stress else PDR_STATELESS
+        WARN_LIMIT = FATAL_LIMIT * 0.5  # Warning кидаем на половине PDR
     # =========================================================================
     # 5. ПРИНЯТИЕ ФИНАЛЬНОГО РЕШЕНИЯ
     # =========================================================================
