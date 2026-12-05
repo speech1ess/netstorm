@@ -3,28 +3,42 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PMI Test Registry</title>
+    <title>NetStorm Load Testing Analytics</title>
     <style>
         :root { --bg: #f4f6f9; --card-bg: #ffffff; --text: #2c3e50; --border: #e1e8ed; --primary: #3498db; --success: #2ecc71; --fail: #e74c3c; }
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
-        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; background: var(--card-bg); padding: 20px 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
-        .header h1 { margin: 0; font-size: 24px; }
-        .stats { color: #7f8c8d; font-size: 14px; text-align: right; }
         
-        .nav-menu { background: var(--card-bg); padding: 15px 20px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 30px; line-height: 1.8; font-size: 14px; border-left: 4px solid var(--primary); }
-        .nav-menu a { color: var(--primary); text-decoration: none; transition: color 0.2s; }
-        .nav-menu a:hover { color: #2980b9; text-decoration: underline; }
-        .nav-row { margin-bottom: 5px; }
+        /* СВЕТЛАЯ ШАПКА */
+        .ns-header { background: var(--card-bg); color: var(--text); padding: 25px 30px; border-radius: 8px; margin-bottom: 30px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); border: 1px solid var(--border); border-top: 4px solid var(--primary); }
+        .ns-title { margin: 0 0 8px 0; font-size: 24px; font-weight: 700; color: #2c3e50; }
+        .ns-subtitle { font-size: 13px; color: #7f8c8d; margin-bottom: 25px; }
+        
+        /* GRID ДЛЯ 6 ПЛАШЕК */
+        .ns-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-bottom: 10px; }
+        .ns-stat-box { background: #f8f9fa; padding: 15px 20px; border-radius: 8px; border: 1px solid #e1e8ed; transition: transform 0.2s; }
+        .ns-stat-box:hover { transform: translateY(-2px); box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .ns-stat-val { font-size: 26px; font-weight: 800; margin-bottom: 4px; color: #2c3e50; }
+        .ns-stat-lbl { font-size: 11px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; line-height: 1.2; }
+
+        /* НАВИГАЦИЯ */
+        .nav-menu { background: var(--card-bg); padding: 20px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 30px; border-left: 4px solid var(--primary); }
+        .nav-row { margin-bottom: 12px; display: flex; align-items: center; flex-wrap: wrap; }
         .nav-row:last-child { margin-bottom: 0; }
-        .nav-label { color: #7f8c8d; font-weight: bold; width: 80px; display: inline-block; }
+        .nav-label { color: #7f8c8d; font-weight: bold; width: 80px; font-size: 14px; margin-right: 10px; }
         
+        /* ЧИПЫ */
+        .ns-chip { position: relative; display: inline-flex; align-items: center; padding: 6px 12px; background: #f8f9fa; border: 1px solid #e2e8f0; border-radius: 20px; margin: 4px 6px 4px 0; font-size: 13px; color: #475569; text-decoration: none; overflow: hidden; transition: all 0.2s; z-index: 1; }
+        .ns-chip:hover { box-shadow: 0 2px 4px rgba(0,0,0,0.08); transform: translateY(-1px); }
+        .ns-chip-bg { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(52, 152, 219, 0.15); z-index: -1; }
+        .ns-chip-count { background: rgba(0,0,0,0.06); padding: 2px 6px; border-radius: 10px; font-size: 11px; margin-left: 8px; font-weight: 700; }
+
+        /* ОСТАЛЬНЫЕ СТИЛИ */
         .day-group { margin-bottom: 30px; }
         .day-header { font-size: 18px; font-weight: bold; margin-bottom: 15px; color: #34495e; border-bottom: 2px solid var(--primary); padding-bottom: 5px; display: inline-block; }
         .weekday { color: #95a5a6; font-size: 14px; font-weight: normal; margin-left: 10px; }
-        
-        table { width: 100%; border-collapse: collapse; background: var(--card-bg); border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid var(--border); }
-        th { background: #f8f9fa; font-size: 12px; text-transform: uppercase; color: #7f8c8d; letter-spacing: 0.5px; }
+        table { width: 100%; border-collapse: collapse; background: var(--card-bg); border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid var(--border); font-size: 14px; }
+        th { background: #f8f9fa; font-size: 12px; text-transform: uppercase; color: #7f8c8d; letter-spacing: 0.5px; font-weight: 600; }
         tr:last-child td { border-bottom: none; }
         tr:hover { background: #fdfefe; }
         
@@ -33,18 +47,8 @@
         .col-scenario { font-weight: 500; }
         .col-sec { width: 80px; text-align: center; font-size: 12px; font-weight: bold; }
         .col-result { font-weight: bold; color: #2c3e50; width: 120px; }
-        .col-status { width: 60px; text-align: center; font-size: 18px; }
+        .col-status { width: 40px; text-align: center; font-size: 18px; }
         .col-actions { width: 120px; text-align: right; }
-        
-        /* Стили для сводной таблицы DUT */
-        .summary-card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 40px; border-top: 4px solid #8e44ad; }
-        .summary-title { font-size: 18px; font-weight: bold; color: #2c3e50; margin-bottom: 5px; }
-        .summary-subtitle { font-size: 13px; color: #7f8c8d; margin-bottom: 20px; }
-        .summary-table th { background: #f4ecf8; color: #8e44ad; font-weight: bold; }
-        .summary-table td.grp-mode { font-weight: bold; background: #faf9fc; color: #34495e; border-right: 1px solid var(--border); width: 200px; vertical-align: top; }
-        .summary-table a { color: var(--primary); text-decoration: none; font-family: monospace; font-weight: bold; }
-        .summary-table a:hover { text-decoration: underline; }
-        .summary-metric { font-weight: bold; color: #27ae60; font-size: 14px; }
         
         .btn { display: inline-block; padding: 6px 12px; border-radius: 4px; text-decoration: none; font-size: 13px; font-weight: 500; transition: background 0.2s; }
         .btn-report { background: var(--primary); color: white; }
@@ -52,49 +56,805 @@
         .btn-log { background: #95a5a6; color: white; margin-left: 5px; }
         .btn-log:hover { background: #7f8c8d; }
         
-        .text-success { color: var(--success); }
-        .text-fail { color: var(--fail); }
-        .text-muted { color: #95a5a6; font-weight: normal; font-size: 13px; }
-        
         .badge-on { color: #e74c3c; }
         .badge-off { color: #bdc3c7; }
+        
+        /* EXECUTIVE CARD */
         .summary-card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 40px; border-top: 4px solid #8e44ad; }
-
         .summary-title { font-size: 18px; font-weight: bold; color: #2c3e50; margin-bottom: 5px; }
         .summary-subtitle { font-size: 13px; color: #7f8c8d; margin-bottom: 15px; }
-
         .mode-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 15px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
         .mode-tab-btn { background: #f8f9fa; border: 1px solid var(--border); color: #2c3e50; padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; transition: all 0.15s; }
         .mode-tab-btn:hover { background: #ebf5fb; border-color: var(--primary); }
         .mode-tab-btn.active { background: #8e44ad; color: #fff; border-color: #8e44ad; }
-
         .mode-panel { display: none; }
         .mode-panel.active { display: block; }
-
         .summary-table th { background: #f4ecf8; color: #8e44ad; font-weight: bold; }
         .summary-table a { color: var(--primary); text-decoration: none; font-family: monospace; font-weight: bold; }
         .summary-table a:hover { text-decoration: underline; }
         .summary-metric { font-size: 14px; color: #2c3e50; }
-
         .rep-ok td { background-color: #eafaf1; }
         .rep-ok .summary-metric { font-weight: 800; color: #1e8449; }
         .rep-warn td { background-color: #fef9e7; }
         .rep-warn .summary-metric { font-weight: 700; color: #9a7d0a; }
         .rep-single .summary-metric { font-weight: 600; color: #2c3e50; }
-
         .rep-legend { margin-top: 12px; font-size: 12px; color: #7f8c8d; display: flex; gap: 18px; flex-wrap: wrap; }
         .rep-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; margin-right: 5px; border: 1px solid rgba(0,0,0,0.1); }
+
+        /* КАТЕГОРИИ (АККОРДЕОН) */
+        .ns-category-details { margin-bottom: 15px; background: #fff; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,0.02); }
+        .ns-category-summary { padding: 12px 15px; background: #f8f9fa; font-weight: 700; color: #2c3e50; cursor: pointer; list-style: none; display: flex; align-items: center; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; transition: background 0.2s; }
+        .ns-category-summary:hover { background: #f1f3f5; }
+        .ns-category-summary::-webkit-details-marker { display: none; }
+        .ns-category-summary::before { content: '▶'; display: inline-block; margin-right: 10px; font-size: 10px; color: #7f8c8d; transition: transform 0.2s; }
+        .ns-category-details[open] .ns-category-summary::before { transform: rotate(90deg); }
+        .ns-category-details .summary-table { margin-bottom: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; }
+        .ns-category-details[open] .ns-category-summary { border-bottom: 1px solid var(--border); }
+
+        /* GLOBAL DASHBOARD (CSS BARS) */
+        .global-dash { border-top: 4px solid #1abc9c; padding-bottom: 30px; }
+        .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 15px; }
+        @media (max-width: 900px) { .dash-grid { grid-template-columns: 1fr; } }
+        .dash-col-title { font-size: 15px; font-weight: 700; color: #34495e; text-align: center; margin-bottom: 20px; text-transform: uppercase; letter-spacing: 1px; }
+        
+        .bar-chart { display: flex; align-items: flex-end; justify-content: center; gap: 35px; height: 200px; padding-bottom: 50px; position: relative; border-bottom: 2px solid #e1e8ed; }
+        .bar-group { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: 50px; height: 100%; position: relative; }
+        .bar { width: 100%; border-radius: 4px 4px 0 0; background: linear-gradient(to top, #3498db, #2980b9); position: relative; transition: height 0.5s ease-out; min-height: 2px; }
+        .bar-val { position: absolute; top: -25px; left: 50%; transform: translateX(-50%); font-size: 13px; font-weight: 800; color: #2c3e50; white-space: nowrap; }
+        .bar-lbl { position: absolute; bottom: -45px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 700; color: #7f8c8d; text-align: center; width: 85px; line-height: 1.2; word-wrap: break-word; }
+
     </style>
 </head>
 <body>
-    <div class="header">
-        <h1>PMI Test Registry</h1>
-        <div class="stats">17 sessions recorded<br>Updated: 2026-12-03 11:50:39</div>
+    <div class="ns-header">
+        <h1 class="ns-title">NetStorm NGFW Load Testing Reports</h1>
+        <div class="ns-subtitle">Generated: 2026-12-06 00:59:45 | Target: L4-L7 Hardware Capacity Limits</div>
+        
+        <div class="ns-stats-grid">
+            <div class="ns-stat-box" style="border-left-color: #3b82f6;">
+                <div class="ns-stat-val">1236</div>
+                <div class="ns-stat-lbl">Total Tests</div>
+            </div>
+            <div class="ns-stat-box" style="border-left-color: #8b5cf6;">
+                <div class="ns-stat-val">17d 12h</div>
+                <div class="ns-stat-lbl">Total Execution Time</div>
+            </div>
+            <div class="ns-stat-box" style="border-left-color: #10b981;">
+                <div class="ns-stat-val">9</div>
+                <div class="ns-stat-lbl">Months Active</div>
+            </div>
+            <div class="ns-stat-box" style="border-left-color: #f59e0b;">
+                <div class="ns-stat-val">6</div>
+                <div class="ns-stat-lbl">DUT Models</div>
+            </div>
+            <div class="ns-stat-box" style="border-left-color: #ec4899;">
+                <div class="ns-stat-val">4</div>
+                <div class="ns-stat-lbl">Vendors</div>
+            </div>
+            <div class="ns-stat-box" style="border-left-color: #06b6d4;">
+                <div class="ns-stat-val">126</div>
+                <div class="ns-stat-lbl">Max (Континент 4)</div>
+            </div>
+        </div>
     </div>
     
+    
+    <div class="summary-card global-dash">
+        <div class="summary-title">Top-Level Capacity (NDR) Benchmark</div>
+        <div class="summary-subtitle">Сравнение абсолютной пропускной способности. Кликните на профиль для фильтрации.</div>
+        <div class="mode-tabs"><button type="button" class="mode-tab-btn active" onclick="switchModeTab(event, 'global-mode-0')">FW, AppID, GeoIP, IPS</button><button type="button" class="mode-tab-btn" onclick="switchModeTab(event, 'global-mode-1')">FW</button><button type="button" class="mode-tab-btn" onclick="switchModeTab(event, 'global-mode-2')">FW, AppID, GeoIP</button><button type="button" class="mode-tab-btn" onclick="switchModeTab(event, 'global-mode-3')">IPS</button></div>
+        
+            <div id="global-mode-0" class="mode-panel active">
+                <div class="dash-grid">
+                    
+        <div>
+            <div class="dash-col-title">North-South ⬇️</div>
+            <div class="bar-chart">
+                
+                <div class="bar-group">
+                    <div class="bar" style="height: 43%;">
+                        <div class="bar-val">28.4G</div>
+                    </div>
+                    <div class="bar-lbl">PT 2010</div>
+                </div>
+            
+                <div class="bar-group">
+                    <div class="bar" style="height: 85%;">
+                        <div class="bar-val">55.5G</div>
+                    </div>
+                    <div class="bar-lbl">PT 2050</div>
+                </div>
+            
+                <div class="bar-group">
+                    <div class="bar" style="height: 10%;">
+                        <div class="bar-val">6.8G</div>
+                    </div>
+                    <div class="bar-lbl">UG E3010</div>
+                </div>
+            
+                <div class="bar-group">
+                    <div class="bar" style="height: 6%;">
+                        <div class="bar-val">4.2G</div>
+                    </div>
+                    <div class="bar-lbl">Континент 4</div>
+                </div>
+            
+            </div>
+        </div>
+        
+                    
+        <div>
+            <div class="dash-col-title">West-East ➡️</div>
+            <div class="bar-chart">
+                
+                <div class="bar-group">
+                    <div class="bar" style="height: 41%;">
+                        <div class="bar-val">28.5G</div>
+                    </div>
+                    <div class="bar-lbl">PT 2010</div>
+                </div>
+            
+                <div class="bar-group">
+                    <div class="bar" style="height: 85%;">
+                        <div class="bar-val">57.8G</div>
+                    </div>
+                    <div class="bar-lbl">PT 2050</div>
+                </div>
+            
+                <div class="bar-group">
+                    <div class="bar" style="height: 9%;">
+                        <div class="bar-val">6.5G</div>
+                    </div>
+                    <div class="bar-lbl">UG E3010</div>
+                </div>
+            
+            </div>
+        </div>
+        
+                </div>
+            </div>
+        
+            <div id="global-mode-1" class="mode-panel">
+                <div class="dash-grid">
+                    
+        <div>
+            <div class="dash-col-title">North-South ⬇️</div>
+            <div class="bar-chart">
+                
+                <div class="bar-group">
+                    <div class="bar" style="height: 85%;">
+                        <div class="bar-val">76.4G</div>
+                    </div>
+                    <div class="bar-lbl">PT 2010</div>
+                </div>
+            
+                <div class="bar-group">
+                    <div class="bar" style="height: 4%;">
+                        <div class="bar-val">4.2G</div>
+                    </div>
+                    <div class="bar-lbl">UG E1010</div>
+                </div>
+            
+                <div class="bar-group">
+                    <div class="bar" style="height: 9%;">
+                        <div class="bar-val">8.1G</div>
+                    </div>
+                    <div class="bar-lbl">UG E3010</div>
+                </div>
+            
+                <div class="bar-group">
+                    <div class="bar" style="height: 29%;">
+                        <div class="bar-val">26.7G</div>
+                    </div>
+                    <div class="bar-lbl">Континент 4</div>
+                </div>
+            
+            </div>
+        </div>
+        
+                    
+        <div>
+            <div class="dash-col-title">West-East ➡️</div>
+            <div class="bar-chart">
+                
+                <div class="bar-group">
+                    <div class="bar" style="height: 26%;">
+                        <div class="bar-val">7.7G</div>
+                    </div>
+                    <div class="bar-lbl">UG E3010</div>
+                </div>
+            
+                <div class="bar-group">
+                    <div class="bar" style="height: 85%;">
+                        <div class="bar-val">24.7G</div>
+                    </div>
+                    <div class="bar-lbl">Континент 4</div>
+                </div>
+            
+            </div>
+        </div>
+        
+                </div>
+            </div>
+        
+            <div id="global-mode-2" class="mode-panel">
+                <div class="dash-grid">
+                    
+        <div>
+            <div class="dash-col-title">North-South ⬇️</div>
+            <div class="bar-chart">
+                
+                <div class="bar-group">
+                    <div class="bar" style="height: 78%;">
+                        <div class="bar-val">101.6G</div>
+                    </div>
+                    <div class="bar-lbl">KX-1000</div>
+                </div>
+            
+                <div class="bar-group">
+                    <div class="bar" style="height: 59%;">
+                        <div class="bar-val">77.6G</div>
+                    </div>
+                    <div class="bar-lbl">PT 2010</div>
+                </div>
+            
+                <div class="bar-group">
+                    <div class="bar" style="height: 85%;">
+                        <div class="bar-val">110.3G</div>
+                    </div>
+                    <div class="bar-lbl">PT 2050</div>
+                </div>
+            
+            </div>
+        </div>
+        
+                    
+        <div>
+            <div class="dash-col-title">West-East ➡️</div>
+            <div class="bar-chart">
+                
+                <div class="bar-group">
+                    <div class="bar" style="height: 85%;">
+                        <div class="bar-val">104.3G</div>
+                    </div>
+                    <div class="bar-lbl">KX-1000</div>
+                </div>
+            
+                <div class="bar-group">
+                    <div class="bar" style="height: 62%;">
+                        <div class="bar-val">76.7G</div>
+                    </div>
+                    <div class="bar-lbl">PT 2010</div>
+                </div>
+            
+            </div>
+        </div>
+        
+                </div>
+            </div>
+        
+            <div id="global-mode-3" class="mode-panel">
+                <div class="dash-grid">
+                    
+        <div>
+            <div class="dash-col-title">North-South ⬇️</div>
+            <div class="bar-chart">
+                
+                <div class="bar-group">
+                    <div class="bar" style="height: 85%;">
+                        <div class="bar-val">28.0G</div>
+                    </div>
+                    <div class="bar-lbl">PT 2010</div>
+                </div>
+            
+                <div class="bar-group">
+                    <div class="bar" style="height: 16%;">
+                        <div class="bar-val">5.5G</div>
+                    </div>
+                    <div class="bar-lbl">UG E3010</div>
+                </div>
+            
+                <div class="bar-group">
+                    <div class="bar" style="height: 28%;">
+                        <div class="bar-val">9.5G</div>
+                    </div>
+                    <div class="bar-lbl">Континент 4</div>
+                </div>
+            
+            </div>
+        </div>
+        
+                    <div><div class='dash-col-title'>West-East ➡️</div><div class='bar-chart'><div style='color:#bdc3c7; font-size: 13px; font-weight:600; align-self: center;'>Недостаточно данных для сравнения</div></div></div>
+                </div>
+            </div>
+        
+    </div>
+    
+    
+    
 <div class="nav-menu">
-    <div class="nav-row"><span class="nav-label">По дате:</span> <a href="index.html" style="font-weight: bold; margin-right: 15px;">2026-12 (17)</a> | <a href="archive_2026_11.html" style=" margin-right: 15px;">2026-11 (43)</a> | <a href="archive_2026_08.html" style=" margin-right: 15px;">2026-08 (1)</a> | <a href="archive_2026_07.html" style=" margin-right: 15px;">2026-07 (37)</a> | <a href="archive_2026_06.html" style=" margin-right: 15px;">2026-06 (46)</a> | <a href="archive_2026_05.html" style=" margin-right: 15px;">2026-05 (417)</a> | <a href="archive_2026_04.html" style=" margin-right: 15px;">2026-04 (145)</a> | <a href="archive_2026_03.html" style=" margin-right: 15px;">2026-03 (211)</a> | <a href="archive_2026_02.html" style=" margin-right: 15px;">2026-02 (270)</a></div>
-    <div class="nav-row"><span class="nav-label">По DUT:</span> <a href="dut_kaspersky_ngfw_kx_1000.html" style=" margin-right: 15px;">Kaspersky NGFW KX-1000 (57)</a> | <a href="dut_pt_ngfw_2010.html" style=" margin-right: 15px;">PT NGFW 2010 (86)</a> | <a href="dut_pt_ngfw_2050.html" style=" margin-right: 15px;">PT NGFW 2050 (31)</a> | <a href="dut_usergate_dcfw_e1010.html" style=" margin-right: 15px;">UserGate DCFW E1010 (1)</a> | <a href="dut_usergate_dcfw_e3010.html" style=" margin-right: 15px;">UserGate DCFW E3010 (57)</a> | <a href="dut_континент_4.html" style=" margin-right: 15px;">Континент 4 (126)</a></div>
+    <div class="nav-row"><span class="nav-label">По дате:</span> <a href="index.html" class="ns-chip" style="background: hsla(72, 80%, 50%, 0.15); border-color: hsla(72, 70%, 50%, 0.3); color: hsla(72, 90%, 25%, 1); border: 2px solid hsla(72, 80%, 40%, 1);">2026-12 <span class="ns-chip-count" style="background: hsla(72, 80%, 50%, 0.25); color: hsla(72, 90%, 20%, 1);">66</span></a><a href="archive_2026_11.html" class="ns-chip" style="background: hsla(81, 80%, 50%, 0.15); border-color: hsla(81, 70%, 50%, 0.3); color: hsla(81, 90%, 25%, 1); ">2026-11 <span class="ns-chip-count" style="background: hsla(81, 80%, 50%, 0.25); color: hsla(81, 90%, 20%, 1);">43</span></a><a href="archive_2026_08.html" class="ns-chip" style="background: #f8f9fa; border-color: #e2e8f0; color: #475569; ">2026-08 <span class="ns-chip-count" style="background: #e2e8f0; color: #64748b;">1</span></a><a href="archive_2026_07.html" class="ns-chip" style="background: hsla(84, 80%, 50%, 0.15); border-color: hsla(84, 70%, 50%, 0.3); color: hsla(84, 90%, 25%, 1); ">2026-07 <span class="ns-chip-count" style="background: hsla(84, 80%, 50%, 0.25); color: hsla(84, 90%, 20%, 1);">37</span></a><a href="archive_2026_06.html" class="ns-chip" style="background: hsla(80, 80%, 50%, 0.15); border-color: hsla(80, 70%, 50%, 0.3); color: hsla(80, 90%, 25%, 1); ">2026-06 <span class="ns-chip-count" style="background: hsla(80, 80%, 50%, 0.25); color: hsla(80, 90%, 20%, 1);">46</span></a><a href="archive_2026_05.html" class="ns-chip" style="background: hsla(0, 80%, 50%, 0.15); border-color: hsla(0, 70%, 50%, 0.3); color: hsla(0, 90%, 25%, 1); ">2026-05 <span class="ns-chip-count" style="background: hsla(0, 80%, 50%, 0.25); color: hsla(0, 90%, 20%, 1);">417</span></a><a href="archive_2026_04.html" class="ns-chip" style="background: hsla(49, 80%, 50%, 0.15); border-color: hsla(49, 70%, 50%, 0.3); color: hsla(49, 90%, 25%, 1); ">2026-04 <span class="ns-chip-count" style="background: hsla(49, 80%, 50%, 0.25); color: hsla(49, 90%, 20%, 1);">145</span></a><a href="archive_2026_03.html" class="ns-chip" style="background: hsla(34, 80%, 50%, 0.15); border-color: hsla(34, 70%, 50%, 0.3); color: hsla(34, 90%, 25%, 1); ">2026-03 <span class="ns-chip-count" style="background: hsla(34, 80%, 50%, 0.25); color: hsla(34, 90%, 20%, 1);">211</span></a><a href="archive_2026_02.html" class="ns-chip" style="background: hsla(23, 80%, 50%, 0.15); border-color: hsla(23, 70%, 50%, 0.3); color: hsla(23, 90%, 25%, 1); ">2026-02 <span class="ns-chip-count" style="background: hsla(23, 80%, 50%, 0.25); color: hsla(23, 90%, 20%, 1);">270</span></a></div>
+    <div class="nav-row"><span class="nav-label">По DUT:</span> <a href="dut_kaspersky_ngfw_kx_1000.html" class="ns-chip" style=""><div class="ns-chip-bg" style="width: 84%;"></div>Kaspersky NGFW KX-1000 <span class="ns-chip-count">106</span></a><a href="dut_pt_ngfw_2010.html" class="ns-chip" style=""><div class="ns-chip-bg" style="width: 68%;"></div>PT NGFW 2010 <span class="ns-chip-count">86</span></a><a href="dut_pt_ngfw_2050.html" class="ns-chip" style=""><div class="ns-chip-bg" style="width: 24%;"></div>PT NGFW 2050 <span class="ns-chip-count">31</span></a><a href="dut_usergate_dcfw_e1010.html" class="ns-chip" style=""><div class="ns-chip-bg" style="width: 0%;"></div>UserGate DCFW E1010 <span class="ns-chip-count">1</span></a><a href="dut_usergate_dcfw_e3010.html" class="ns-chip" style=""><div class="ns-chip-bg" style="width: 45%;"></div>UserGate DCFW E3010 <span class="ns-chip-count">57</span></a><a href="dut_континент_4.html" class="ns-chip" style=""><div class="ns-chip-bg" style="width: 100%;"></div>Континент 4 <span class="ns-chip-count">126</span></a></div>
+</div>
+
+<div class="day-group">
+    <div class="day-header">05 Dec 2026 <span class="weekday">Saturday</span></div>
+    <table>
+        <thead>
+            <tr>
+                <th class="col-id">Session ID</th>
+                <th class="col-dut">DUT</th>
+                <th class="col-status">St</th>
+                <th class="col-scenario">Scenario</th>
+                <th class="col-sec">IPS/AV</th>
+                <th class="col-result">Validated Result</th>
+                <th class="col-actions">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            
+<tr>
+    <td class="col-id">20261205_230010</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">L4 Volumetric Flood Attack <span class='text-muted'>[RS4_DOS]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">3.37 Gbps</td>
+    <td class="col-actions"><a href="20261205_230010/report_20261205_230010.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_225003</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">L4 Volumetric Flood Attack <span class='text-muted'>[RS4_DOS]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">3.37 Gbps</td>
+    <td class="col-actions"><a href="20261205_225003/report_20261205_225003.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_222048</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Max Concurrent Connections Limit Search <span class='text-muted'>[SYN6_MAX_CC]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">12 942 592 CC</td>
+    <td class="col-actions"><a href="20261205_222048/report_20261205_222048.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_220910</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Macro-Burst UDP Storm <span class='text-muted'>[RS2_BB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">37.17 Gbps</td>
+    <td class="col-actions"><a href="20261205_220910/report_20261205_220910.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_215930</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Macro-Burst UDP Storm <span class='text-muted'>[RS2_BB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">37.14 Gbps</td>
+    <td class="col-actions"><a href="20261205_215930/report_20261205_215930.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_214703</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Macro-Burst UDP Storm <span class='text-muted'>[RS2_BB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">37.10 Gbps</td>
+    <td class="col-actions"><a href="20261205_214703/report_20261205_214703.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_211450</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Micro-Burst UDP Storm <span class='text-muted'>[RS1_SB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">41.02 Gbps</td>
+    <td class="col-actions"><a href="20261205_211450/report_20261205_211450.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_205948</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Micro-Burst UDP Storm <span class='text-muted'>[RS1_SB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">41.05 Gbps</td>
+    <td class="col-actions"><a href="20261205_205948/report_20261205_205948.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_202621</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Max Concurrent Connections Limit Search <span class='text-muted'>[SYN6_MAX_CC]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">12 889 310 CC</td>
+    <td class="col-actions"><a href="20261205_202621/report_20261205_202621.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_200617</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Micro-Burst UDP Storm <span class='text-muted'>[RS1_SB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">41.09 Gbps</td>
+    <td class="col-actions"><a href="20261205_200617/report_20261205_200617.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_194927</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Micro-Burst UDP Storm <span class='text-muted'>[RS1_SB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">41.05 Gbps</td>
+    <td class="col-actions"><a href="20261205_194927/report_20261205_194927.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_193707</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">UDP PPS Peak Forwarding Rate Search <span class='text-muted'>[SYN4_UDP_PPS_PFR]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">1.96 Mpps</td>
+    <td class="col-actions"><a href="20261205_193707/report_20261205_193707.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_180853</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Micro-Burst UDP Storm <span class='text-muted'>[RS1_SB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">10.48 Gbps</td>
+    <td class="col-actions"><a href="20261205_180853/report_20261205_180853.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_172659</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Max Concurrent Connections Limit Search <span class='text-muted'>[SYN6_MAX_CC]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">9 281 667 CC</td>
+    <td class="col-actions"><a href="20261205_172659/report_20261205_172659.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_153649</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Micro-Burst UDP Storm <span class='text-muted'>[RS1_SB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">10.48 Gbps</td>
+    <td class="col-actions"><a href="20261205_153649/report_20261205_153649.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_145330</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Micro-Burst UDP Storm <span class='text-muted'>[RS1_SB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">8.14 Gbps</td>
+    <td class="col-actions"><a href="20261205_145330/report_20261205_145330.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_140234</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Micro-Burst UDP Storm <span class='text-muted'>[RS1_SB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">8.14 Gbps</td>
+    <td class="col-actions"><a href="20261205_140234/report_20261205_140234.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_125256</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, IPS, GeoIP]</td>
+    <td class="col-status" title="Failed">🔴</td>
+    <td class="col-scenario">West-East NDR Binary Search <span class='text-muted'>[CAP2_NDR_WE]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">20.0</td>
+    <td class="col-actions"><a href="20261205_125256/report_20261205_125256.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261205_114538</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed">🔴</td>
+    <td class="col-scenario">UDP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN1_UDP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">900 000 CPS</td>
+    <td class="col-actions"><a href="20261205_114538/report_20261205_114538.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+        </tbody>
+    </table>
+</div>
+
+<div class="day-group">
+    <div class="day-header">04 Dec 2026 <span class="weekday">Friday</span></div>
+    <table>
+        <thead>
+            <tr>
+                <th class="col-id">Session ID</th>
+                <th class="col-dut">DUT</th>
+                <th class="col-status">St</th>
+                <th class="col-scenario">Scenario</th>
+                <th class="col-sec">IPS/AV</th>
+                <th class="col-result">Validated Result</th>
+                <th class="col-actions">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            
+<tr>
+    <td class="col-id">20261204_221718</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Micro-Burst UDP Storm <span class='text-muted'>[RS1_SB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">4.46 Gbps</td>
+    <td class="col-actions"><a href="20261204_221718/report_20261204_221718.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_220216</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Micro-Burst UDP Storm <span class='text-muted'>[RS1_SB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">0.00 Kpps</td>
+    <td class="col-actions"><a href="20261204_220216/report_20261204_220216.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_212118</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Macro-Burst UDP Storm <span class='text-muted'>[RS2_BB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">1 000 CPS</td>
+    <td class="col-actions"><a href="20261204_212118/report_20261204_212118.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_211357</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Micro-Burst UDP Storm <span class='text-muted'>[RS1_SB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">107.25 Mbps</td>
+    <td class="col-actions"><a href="20261204_211357/report_20261204_211357.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_210714</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed">🔴</td>
+    <td class="col-scenario">Micro-Burst UDP Storm <span class='text-muted'>[RS1_SB]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">14 000 000 000 CPS</td>
+    <td class="col-actions"><a href="20261204_210714/report_20261204_210714.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_210249</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">UDP PPS Peak Forwarding Rate Search <span class='text-muted'>[SYN4_UDP_PPS_PFR]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">2.06 Mpps</td>
+    <td class="col-actions"><a href="20261204_210249/report_20261204_210249.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_205131</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed">🔴</td>
+    <td class="col-scenario">UDP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN1_UDP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">850 000 CPS</td>
+    <td class="col-actions"><a href="20261204_205131/report_20261204_205131.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_195447</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Max Concurrent Connections Limit Search <span class='text-muted'>[SYN6_MAX_CC]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">9 000 000 CC</td>
+    <td class="col-actions"><a href="20261204_195447/report_20261204_195447.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_183007</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Max Concurrent Connections Limit Search <span class='text-muted'>[SYN6_MAX_CC]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">337 407 CC</td>
+    <td class="col-actions"><a href="20261204_183007/report_20261204_183007.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_182741</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed">🔴</td>
+    <td class="col-scenario">North-South Stability <span class='text-muted'>[ST1_NS]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">8H @ 16.08 Gbps (15% NDR)</td>
+    <td class="col-actions"><a href="20261204_182741/report_20261204_182741.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_182605</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed">🔴</td>
+    <td class="col-scenario">North-South Stability <span class='text-muted'>[ST1_NS]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">8H @ 17.04 Gbps (16% NDR)</td>
+    <td class="col-actions"><a href="20261204_182605/report_20261204_182605.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_182317</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed">🔴</td>
+    <td class="col-scenario">North-South Stability <span class='text-muted'>[ST1_NS]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">8H @ 0.00 Mbps (0% NDR)</td>
+    <td class="col-actions"><a href="20261204_182317/report_20261204_182317.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_180547</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed">🔴</td>
+    <td class="col-scenario">North-South Stability <span class='text-muted'>[ST1_NS]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">8H @ 0.00 Mbps (0% NDR)</td>
+    <td class="col-actions"><a href="20261204_180547/report_20261204_180547.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_172155</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Max Concurrent Connections Limit Search <span class='text-muted'>[SYN6_MAX_CC]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">337 222 CC</td>
+    <td class="col-actions"><a href="20261204_172155/report_20261204_172155.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_171205</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed">🔴</td>
+    <td class="col-scenario">UDP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN1_UDP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">850 000 CPS</td>
+    <td class="col-actions"><a href="20261204_171205/report_20261204_171205.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_163549</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">UDP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN1_UDP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">800 000 CPS</td>
+    <td class="col-actions"><a href="20261204_163549/report_20261204_163549.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_162844</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Max Concurrent Connections Limit Search <span class='text-muted'>[SYN6_MAX_CC]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">337 277 CC</td>
+    <td class="col-actions"><a href="20261204_162844/report_20261204_162844.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_161311</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Max Concurrent Connections Limit Search <span class='text-muted'>[SYN6_MAX_CC]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">843 589 CC</td>
+    <td class="col-actions"><a href="20261204_161311/report_20261204_161311.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_155334</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">UDP PPS Peak Forwarding Rate Search <span class='text-muted'>[SYN4_UDP_PPS_PFR]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">1.57 Mpps</td>
+    <td class="col-actions"><a href="20261204_155334/report_20261204_155334.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_151609</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">UDP PPS Peak Forwarding Rate Search <span class='text-muted'>[SYN4_UDP_PPS_PFR]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">1.39 Mpps</td>
+    <td class="col-actions"><a href="20261204_151609/report_20261204_151609.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_151046</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Max Concurrent Connections Limit Search <span class='text-muted'>[SYN6_MAX_CC]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">337 761 CC</td>
+    <td class="col-actions"><a href="20261204_151046/report_20261204_151046.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_142037</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">Max Concurrent Connections Limit Search <span class='text-muted'>[SYN6_MAX_CC]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">9 000 000 CC</td>
+    <td class="col-actions"><a href="20261204_142037/report_20261204_142037.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_132435</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
+    <td class="col-scenario">North-South NDR Binary Search <span class='text-muted'>[CAP1_NDR_NS]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">100.72 Gbps</td>
+    <td class="col-actions"><a href="20261204_132435/report_20261204_132435.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_005308</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed">🔴</td>
+    <td class="col-scenario">West-East Stability <span class='text-muted'>[ST2_WE]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">12H @ 65.81 Gbps (63% NDR)</td>
+    <td class="col-actions"><a href="20261204_005308/report_20261204_005308.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261204_001052</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Degraded">🟡</td>
+    <td class="col-scenario">UDP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN1_UDP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">450 000 CPS</td>
+    <td class="col-actions"><a href="20261204_001052/report_20261204_001052.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+        </tbody>
+    </table>
 </div>
 
 <div class="day-group">
@@ -107,16 +867,66 @@
                 <th class="col-status">St</th>
                 <th class="col-scenario">Scenario</th>
                 <th class="col-sec">IPS/AV</th>
-                <th class="col-result">Peak Load</th>
+                <th class="col-result">Validated Result</th>
                 <th class="col-actions">Actions</th>
             </tr>
         </thead>
         <tbody>
             
 <tr>
+    <td class="col-id">20261203_234816</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed">🔴</td>
+    <td class="col-scenario">UDP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN1_UDP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">450 000 CPS</td>
+    <td class="col-actions"><a href="20261203_234816/report_20261203_234816.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261203_233130</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed">🔴</td>
+    <td class="col-scenario">UDP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN1_UDP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">600 000 CPS</td>
+    <td class="col-actions"><a href="20261203_233130/report_20261203_233130.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261203_232545</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed">🔴</td>
+    <td class="col-scenario">UDP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN1_UDP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">850 000 CPS</td>
+    <td class="col-actions"><a href="20261203_232545/report_20261203_232545.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261203_225731</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Failed">🔴</td>
+    <td class="col-scenario">UDP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN1_UDP_STEP]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">1 000 000 CPS</td>
+    <td class="col-actions"><a href="20261203_225731/report_20261203_225731.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
+    <td class="col-id">20261203_164352</td>
+    <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
+    <td class="col-status" title="Limit Found">🟢</td>
+    <td class="col-scenario">Max Concurrent Connections Limit Search <span class='text-muted'>[SYN6_MAX_CC]</span></td>
+    <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
+    <td class="col-result">0 CC</td>
+    <td class="col-actions"><a href="20261203_164352/report_20261203_164352.html" class="btn btn-report" target="_blank">📊</a></td>
+</tr>
+
+<tr>
     <td class="col-id">20261203_114612</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Failed / Drops Detected">🔴</td>
+    <td class="col-status" title="Failed">🔴</td>
     <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
     <td class="col-result">1 500 000 CPS</td>
@@ -137,7 +947,7 @@
                 <th class="col-status">St</th>
                 <th class="col-scenario">Scenario</th>
                 <th class="col-sec">IPS/AV</th>
-                <th class="col-result">Peak Load</th>
+                <th class="col-result">Validated Result</th>
                 <th class="col-actions">Actions</th>
             </tr>
         </thead>
@@ -146,27 +956,27 @@
 <tr>
     <td class="col-id">20261202_231641</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
     <td class="col-scenario">West-East Stability <span class='text-muted'>[ST2_WE]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">0.00 Mbps</td>
+    <td class="col-result">12H @ 0.00 Mbps (0% NDR)</td>
     <td class="col-actions"><a href="20261202_231641/report_20261202_231641.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
 <tr>
     <td class="col-id">20261202_222625</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
     <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">1 400 000 CPS</td>
+    <td class="col-result">1 350 000 CPS</td>
     <td class="col-actions"><a href="20261202_222625/report_20261202_222625.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
 <tr>
     <td class="col-id">20261202_220015</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
     <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
     <td class="col-result">1 400 000 CPS</td>
@@ -176,7 +986,7 @@
 <tr>
     <td class="col-id">20261202_210031</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
     <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
     <td class="col-result">1 350 000 CPS</td>
@@ -186,7 +996,7 @@
 <tr>
     <td class="col-id">20261202_195001</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Failed / Drops Detected">🔴</td>
+    <td class="col-status" title="Failed">🔴</td>
     <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
     <td class="col-result">1 150 000 CPS</td>
@@ -196,7 +1006,7 @@
 <tr>
     <td class="col-id">20261202_190752</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Failed / Drops Detected">🔴</td>
+    <td class="col-status" title="Failed">🔴</td>
     <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
     <td class="col-result">1 150 000 CPS</td>
@@ -206,7 +1016,7 @@
 <tr>
     <td class="col-id">20261202_183851</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Failed / Drops Detected">🔴</td>
+    <td class="col-status" title="Failed">🔴</td>
     <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
     <td class="col-result">1 200 000 CPS</td>
@@ -216,10 +1026,10 @@
 <tr>
     <td class="col-id">20261202_125226</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
     <td class="col-scenario">West-East NDR Binary Search <span class='text-muted'>[CAP2_NDR_WE]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">63.79 Gbps</td>
+    <td class="col-result">62.59 Gbps</td>
     <td class="col-actions"><a href="20261202_125226/report_20261202_125226.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
@@ -237,7 +1047,7 @@
                 <th class="col-status">St</th>
                 <th class="col-scenario">Scenario</th>
                 <th class="col-sec">IPS/AV</th>
-                <th class="col-result">Peak Load</th>
+                <th class="col-result">Validated Result</th>
                 <th class="col-actions">Actions</th>
             </tr>
         </thead>
@@ -246,17 +1056,17 @@
 <tr>
     <td class="col-id">20261201_185314</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
     <td class="col-scenario">West-East NDR Binary Search <span class='text-muted'>[CAP2_NDR_WE]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">94.11 Gbps</td>
+    <td class="col-result">93.39 Gbps</td>
     <td class="col-actions"><a href="20261201_185314/report_20261201_185314.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
 <tr>
     <td class="col-id">20261201_181213</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
     <td class="col-scenario">West-East NDR Binary Search <span class='text-muted'>[CAP2_NDR_WE]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
     <td class="col-result">97.42 Gbps</td>
@@ -266,17 +1076,17 @@
 <tr>
     <td class="col-id">20261201_162736</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
     <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
-    <td class="col-result">1 200 000 CPS</td>
+    <td class="col-result">1 150 000 CPS</td>
     <td class="col-actions"><a href="20261201_162736/report_20261201_162736.html" class="btn btn-report" target="_blank">📊</a></td>
 </tr>
 
 <tr>
     <td class="col-id">20261201_155849</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
     <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
     <td class="col-result">1 350 000 CPS</td>
@@ -286,7 +1096,7 @@
 <tr>
     <td class="col-id">20261201_143000</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Failed / Drops Detected">🔴</td>
+    <td class="col-status" title="Failed">🔴</td>
     <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
     <td class="col-result">1 250 000 CPS</td>
@@ -296,7 +1106,7 @@
 <tr>
     <td class="col-id">20261201_142030</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Failed / Drops Detected">🔴</td>
+    <td class="col-status" title="Failed">🔴</td>
     <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
     <td class="col-result">1 400 000 CPS</td>
@@ -306,7 +1116,7 @@
 <tr>
     <td class="col-id">20261201_141248</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Failed / Drops Detected">🔴</td>
+    <td class="col-status" title="Failed">🔴</td>
     <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
     <td class="col-result">1 450 000 CPS</td>
@@ -316,7 +1126,7 @@
 <tr>
     <td class="col-id">20261201_133426</td>
     <td class="col-dut">Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]</td>
-    <td class="col-status" title="Success / Limit Found">🟢</td>
+    <td class="col-status" title="Verified PASS">🟢</td>
     <td class="col-scenario">TCP CPS Capacity Smart-Stepper Search <span class='text-muted'>[SYN2_TCP_STEP]</span></td>
     <td class="col-sec"><span class="badge-off" title="No Security Profile">⭕ OFF</span></td>
     <td class="col-result">1 450 000 CPS</td>
@@ -327,6 +1137,7 @@
     </table>
 </div>
 
+    
     <script>
         function switchModeTab(evt, panelId) {
             const card = evt.currentTarget.closest('.summary-card');

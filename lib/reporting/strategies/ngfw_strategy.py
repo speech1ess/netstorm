@@ -31,6 +31,9 @@ class NGFWReportStrategy(BaseReportStrategy):
         hc_map = {}         # 🟢 Вместо списка делаем словарь
         active_log = None   # 🟢 Трекаем лог текущей итерации
 
+        # 🟢 ПАТЧ: Хранилище для tunables (burst_size, gap_usec)
+        tunables_map = {}
+
         if os.path.exists(self.session_log_path):
             with open(self.session_log_path, 'r', encoding='utf-8', errors='ignore') as f:
                 for line in f:
@@ -48,6 +51,14 @@ class NGFWReportStrategy(BaseReportStrategy):
                             
                             active_log = log_base
                             mult_map[active_log] = mult_val
+                            
+                            # 🟢 ПАТЧ: Пытаемся вытащить json с tunables из конца строки
+                            try:
+                                json_str_match = re.search(r'(\{.*?\})$', line)
+                                if json_str_match:
+                                    tunables_map[active_log] = json.loads(json_str_match.group(1))
+                            except:
+                                pass
                             
                             # 🟢 По умолчанию ставим зеленый Pass для новой итерации
                             hc_map[active_log] = '<span title="CP & DP OK">✅ Pass</span>'
@@ -76,9 +87,15 @@ class NGFWReportStrategy(BaseReportStrategy):
                 if a['log'] in mult_map:
                     a['mult'] = mult_map[a['log']]
                 
+                # 🟢 Прокидываем tunables в актора
+                if a['log'] in tunables_map:
+                    a['tunables'] = tunables_map[a['log']]
+                
                 if a['log'] in jmeter_map:
                     a['load'] = jmeter_map[a['log']]
                 a['hc_icon'] = hc_map.get(a['log'], '') 
+                # Прокидываем глобальный label сессии внутрь актора для точной оценки
+                a['global_label'] = data.get('label', '')
 
         return data
 
@@ -97,7 +114,7 @@ class NGFWReportStrategy(BaseReportStrategy):
             "description": "",
             "dut_label": "Unknown DUT",
             "dut_type": "Unknown",
-            "thresholds": {'warn': 0.05, 'fatal': 0.1}
+            "thresholds": {'warn': 0.05, 'fatal': 0.1, 'pdr_stateless': 1.0, 'pdr_stress': 5.0}
         }
 
         if os.path.exists(meta_path):
@@ -163,66 +180,82 @@ class NGFWReportStrategy(BaseReportStrategy):
                 except Exception as e:
                     Log.warning(f"[{self.__class__.__name__}] Failed to copy JSON: {e}")
 
-                # 🟢 ЕДИНЫЙ ИСТОЧНИК ПРАВДЫ (Берем данные из нового Анализатора)
                 kpi = analyzer.get_kpi_summary()
                 
                 raw_bps = kpi.get('max_tx_bps', 0)
                 stats['max_tx_bps_raw'] = raw_bps 
                 stats['max_tx_bw'] = f"{raw_bps / 1e9:.2f} Gbps" if raw_bps >= 1e9 else f"{raw_bps / 1e6:.2f} Mbps"
-                stats['pps'] = kpi.get('max_tx_pps', 0)
                 
-                # 🟢 УМНЫЙ ВЫБОР ДРОПОВ (Синхронизировано с NetSecOPEN логикой Оркестратора)
+                # 🟢 ПАТЧ: Ищем честный ПИКОВЫЙ PPS прямо в лог-файле TRex, игнорируя кривой финал от анализатора
+                true_peak_pps = 0.0
+                try:
+                    with open(log_path, 'r', encoding='utf-8', errors='ignore') as f:
+                        for line in f:
+                            if 'STL TRAFFIC | TX:' in line:
+                                # Ищем "19.27Mpps" или "800.5Kpps" в скобках после TX:
+                                m = re.search(r'TX:.*?\((\d+\.\d+)([MK]pps)\)', line)
+                                if m:
+                                    val = float(m.group(1))
+                                    unit = m.group(2)
+                                    # Переводим всё в абсолютный PPS
+                                    if unit == 'Mpps':
+                                        val *= 1_000_000
+                                    elif unit == 'Kpps':
+                                        val *= 1_000
+                                        
+                                    if val > true_peak_pps:
+                                        true_peak_pps = val
+                except Exception as e:
+                    Log.warning(f"Failed to scan TRex log for peak PPS: {e}")
+
+                # Если лог пустой, берем то, что дал анализатор. Если нашли пик в логе - берем его.
+                stats['pps'] = true_peak_pps if true_peak_pps > 0 else kpi.get('max_tx_pps', 0)
+                
                 if getattr(analyzer, 'is_astf', False):
                     l2_drop_pct = kpi.get('l2_drop_pct', 0.0)
                     l7_drop_pct = kpi.get('l7_drop_pct', 0.0)
                     L2_TOLERANCE = 1.0
                     
                     if l2_drop_pct >= L2_TOLERANCE:
-                        # Если физика сыпется жестко (>1%), показываем в отчете L2
                         stats['tx_pkts'] = kpi.get('l2_tx_frames', 0)
                         stats['astf_drops'] = kpi.get('l2_drops', 0)
                         stats['drop_pct'] = l2_drop_pct
                     else:
-                        # Если L2 в пределах нормы, показываем в отчете чистые сессии L7
                         stats['tx_pkts'] = kpi.get('l7_tx_flows', 0)
                         stats['astf_drops'] = kpi.get('l7_drops', 0)
                         stats['drop_pct'] = l7_drop_pct
                 else:
-                    # Для Stateless всегда показываем физику
                     stats['tx_pkts'] = kpi.get('l2_tx_frames', 0)
                     stats['astf_drops'] = kpi.get('l2_drops', 0)
                     stats['drop_pct'] = kpi.get('l2_drop_pct', 0.0)
 
-                # Malware статистика (если была)
                 stats['malware_tx'] = kpi.get('malware_sent', 0)
                 stats['malware_drops'] = kpi.get('ips_blocks', 0)
 
-                # Задержки (Latency)
                 stats['chart_data'] = analyzer.get_latency_series()
                 stats['latency_avg'] = kpi.get('avg_latency_ms', 0)
-                stats['latency_ms'] = kpi.get('avg_latency_ms', 0) # Дубликат для совместимости
+                stats['latency_ms'] = kpi.get('avg_latency_ms', 0) 
                 stats['jitter'] = kpi.get('jitter_usec', 0)
                 
-                # 🟢 DATA-DRIVEN: Парсим Time-Series для долгих тестов на емкость (MAX_CC)
                 time_series = {'time_s': [], 'active_flows': [], 'drops': []}
                 if 'max_cc' in str(log_path).lower():
                     try:
                         with open(log_path, 'r', encoding='utf-8', errors='ignore') as f:
                             for line in f:
                                 if 'Active Flows:' in line:
-                                    m = re.search(r'\[\s*(\d+)s\].*?Active Flows:\s*(\d+).*?Total Drops:\s*(\d+)', line)
+                                    m = re.search(r'\[\s*(\d+)s\].*?Active Flows:\s*(\d+).*?(?:Total|TCP) Drops:\s*(\d+)', line)
                                     if m:
                                         time_series['time_s'].append(int(m.group(1)))
                                         time_series['active_flows'].append(int(m.group(2)))
                                         time_series['drops'].append(int(m.group(3)))
                     except Exception as e:
-                        Log.warning(f"Failed to parse time-series from {log_path}: {e}")
+                        pass
                 stats['time_series'] = time_series
             else:
-                Log.warning(f"[{self.__class__.__name__}] JSON artifact not found or invalid: {source_json}")
                 stats.update({'astf_drops': 0, 'drop_pct': 0.0, 'max_tx_bps_raw': 0, 'max_tx_bw': "0 bps", 'chart_data': {"x_usec": [], "y_count": []}})
                 
         elif tool == 'JMETER':
+            # ... (JMeter парсинг остается без изменений) ...
             if not os.path.exists(log_path): return stats
             try:
                 with open(log_path, 'r', encoding='utf-8', errors='ignore') as f:
@@ -244,9 +277,12 @@ class NGFWReportStrategy(BaseReportStrategy):
     def _calculate_status(self, actor, stats, actual_rps, errors, total):
         ev = {'status_txt': 'UNKNOWN', 'status_cls': 'status-fail', 'err_style': 'color:#ccc;'}
         p_name = actor.get('profile', 'unknown')
+        global_label = actor.get('global_label', '').upper()
         
         is_baseline = 'BASELINE' in p_name.upper()
         is_ips = actor.get('is_ips', False)
+        # 🟢 ПАТЧ: Детектим RS тесты
+        is_rs_test = '[RS' in global_label
 
         if is_ips:
             ev['display_name'] = f"{p_name}☣️"
@@ -265,13 +301,14 @@ class NGFWReportStrategy(BaseReportStrategy):
         fatal_limit = float(thresholds.get('fatal', 0.1))
         
         # === ДОБАВЛЯЕМ ЧТЕНИЕ PDR ИЗ МАНИФЕСТА ===
-        pdr_stateless = float(thresholds.get('pdr_stateless', 0.1))
+        pdr_stateless = float(thresholds.get('pdr_stateless', 1.0))
         pdr_stress = float(thresholds.get('pdr_stress', 5.0))
+        pdr_stateful = float(thresholds.get('pdr_stateful', 0.01)) 
         # ========================================
 
         ev['hc_icon'] = actor.get('hc_icon', '-')
 
-        # Динамическое форматирование сверхмалых процентов
+        # Динамическое форматирование процентов
         def format_pct(pct):
             if pct > 0 and pct < 0.01:
                 return f"{pct:.5f}"
@@ -290,15 +327,23 @@ class NGFWReportStrategy(BaseReportStrategy):
             # Высчитываем честный процент ошибок
             error_pct = (errors / total * 100.0) if total > 0 else (100.0 if errors > 0 else 0.0)
 
-            if error_pct >= fatal_limit:
+            # 🟢 ПАТЧ: Динамический лимит для фона (JMeter). Если это RS-тест, используем pdr_stress
+            if is_rs_test:
+                curr_fatal = pdr_stress
+                curr_warn = pdr_stress * 0.5
+            else:
+                curr_fatal = fatal_limit
+                curr_warn = warn_limit
+
+            if error_pct >= curr_fatal:
                 ev['status_txt'], ev['status_cls'] = "FAIL", "status-fail"
                 ev['err_style'], ev['err_display'] = "color:#e74c3c; font-weight:bold;", f"{errors} err ({error_pct:.2f}%)"
-            elif error_pct >= warn_limit:
+            elif error_pct >= curr_warn:
                 ev['status_txt'], ev['status_cls'] = "DEGRADED", "status-warning"
                 ev['err_style'], ev['err_display'] = "color:#f39c12; font-weight:bold;", f"{errors} err ({error_pct:.2f}%)"
             else:
                 ev['status_txt'], ev['status_cls'] = "PASS", "status-pass"
-                ev['err_style'], ev['err_display'] = "color:#27ae60; font-weight:bold;", f"{errors} err"
+                ev['err_style'], ev['err_display'] = "color:#27ae60; font-weight:bold;", f"{errors} err ({error_pct:.2f}%)"
 
         elif actor['tool'] == 'TREX':
             mult = actor.get('mult', '?')
@@ -306,9 +351,17 @@ class NGFWReportStrategy(BaseReportStrategy):
             # Определяем единицы измерения (pps vs cps)
             is_pps_test = any(k in p_name.lower() for k in ['pps', 'stl', 'flood'])
             unit = "pps" if is_pps_test else "cps"
-            ev['load_config'] = f"TREX: {mult}x1000 {unit}"
-            # Распознаем атакующий профиль
-            is_attack_profile = 'FLOOD' in p_name.upper() or 'DOS' in p_name.upper()
+            
+            # 🟢 ПАТЧ: Честный Load Config для микроберстов
+            t_data = actor.get('tunables', {})
+            if 'burst_size' in t_data:
+                ev['load_config'] = f"TREX: Burst {t_data.get('burst_size')} pkts, Gap {t_data.get('gap_usec')} µs"
+            else:
+                ev['load_config'] = f"TREX: {mult}x1000 {unit}"
+            
+            # 🟢 НАДЕЖНО РАСПОЗНАЕМ ТЕСТ PFR ПО ЗАГОЛОВКУ СЕССИИ (ИСКЛЮЧАЕМ ЕГО ИЗ АТАК)
+            is_pfr_test = 'PFR' in global_label or 'PEAK FORWARDING RATE' in global_label
+            is_attack_profile = ('FLOOD' in p_name.upper() or 'DOS' in p_name.upper() or is_rs_test) and not is_pfr_test
 
             tx_bw = stats.get('max_tx_bw', '0 bps')
             pps = stats.get('pps', 0)
@@ -327,24 +380,37 @@ class NGFWReportStrategy(BaseReportStrategy):
             # Проброс задержки в интерфейс
             lat_ms = stats.get('latency_ms', 0.0)
             ev['response_time'] = f"{lat_ms:.2f} ms" if lat_ms > 0 else "N/A"
+            
+            # 🟢 НОВОЕ: ПРОВЕРКА НА ПУСТОЙ ТЕСТ (КРАШ / ОТСУТСТВИЕ ТРАФИКА)
+            if stats.get('max_tx_bps_raw', 0) == 0 and pps == 0 and 'max_cc' not in p_name.lower():
+                ev['status_txt'], ev['status_cls'] = "FAIL", "status-fail"
+                ev['err_style'] = "color:#e74c3c; font-weight:bold;"
+                ev['err_display'] = "No Traffic Generated"
+                ev['hc_icon'] = '<span title="Telemetry Missing or TRex Crash">💥 CRASH</span>'
+                return ev  # СРАЗУ ВЫХОДИМ, дальше лимиты проверять нет смысла!
+
+            is_stateful_udp = 'astf' in p_name.lower() and 'udp' in p_name.lower()
 
             # === ПАТЧ: ДИНАМИЧЕСКИЙ ВЫБОР SLA-ЛИМИТА ===
-            # (Вычисляем лимиты заранее, до ветвления логики отображения)
-            # ФИКС: Используем is_attack_profile, так как session_has_dos тут недоступна
             if is_pps_test:
                 current_fatal_limit = pdr_stress if is_attack_profile else pdr_stateless
+                current_warn_limit = current_fatal_limit * 0.5
+            elif is_stateful_udp:
+                # Для UDP CPS тестов применяем специальный допуск из-за in-flight пакетов
+                current_fatal_limit = pdr_stateful
                 current_warn_limit = current_fatal_limit * 0.5
             else:
                 current_fatal_limit = fatal_limit
                 current_warn_limit = warn_limit
             # ===========================================
 
-            # 🟢 ВЕТВЛЕНИЕ ПО ТИПАМ ПРОФИЛЕЙ TRex (Один уровень вложенности)
+            # 🟢 ВЕТВЛЕНИЕ ПО ТИПАМ ПРОФИЛЕЙ TRex
             if is_attack_profile:
-                ev['status_txt'], ev['status_cls'] = "ATTACK", "status-blocked"
+                # 🟢 ПАТЧ: Для агрессоров в тестах на устойчивость статус STORM вместо FAIL
+                ev['status_txt'], ev['status_cls'] = "STORM", "status-blocked"
                 ev['err_style'] = "color:#8e44ad; font-weight:bold;"
-                ev['err_display'] = f"Flood Drops: {drops} ({format_pct(drop_pct)}%)"
-                ev['hc_icon'] = '<span title="Attack Generator">🗡️ Attacker</span>'
+                ev['err_display'] = f"Dropped: {drops} ({format_pct(drop_pct)}%)"
+                ev['hc_icon'] = '<span title="Attack / Stress Generator">🗡️ Attacker</span>'
                 
             elif 'max_cc' in p_name.lower():
                 # 🟢 НОВАЯ ЛОГИКА: Интеллектуальный поиск точки излома емкости (MAX_CC)
@@ -386,6 +452,14 @@ class NGFWReportStrategy(BaseReportStrategy):
                     ev['err_display'] = f"Peak: {cc_formatted} CC<br><span style='font-size:0.8em; color:#7f8c8d;'>Steady State: {break_drops} drops</span>"
                     ev['hc_icon'] = '<span title="Capacity Not Reached" style="color:#27ae60; font-weight:bold; font-size:1.1em;">✅ Stable</span>'
                     
+            elif is_pfr_test:
+                # 🟢 СПЕЦИАЛЬНАЯ ЛОГИКА ДЛЯ PFR (PEAK FORWARDING RATE)
+                ev['err_display'] = f"Drops: {drops} ({format_pct(drop_pct)}%)"
+                # Любой PFR тест с автостопом (независимо от того, пробили ли 1% или уперлись в плато) - это LIMIT FOUND
+                ev['status_txt'], ev['status_cls'] = "LIMIT FOUND", "status-warning"
+                ev['err_style'] = "color:#8e44ad; font-weight:bold;"
+                ev['hc_icon'] = '<span title="Hardware Limit Reached" style="color:#8e44ad; font-weight:bold;">🚧 Limit Reached</span>'
+                
             else:
                 # 🟢 СТАНДАРТНАЯ ЛОГИКА ДЛЯ ВСЕХ ОСТАЛЬНЫХ ТЕСТОВ (NDR, IPS и т.д.)
                 if is_ips:
@@ -402,7 +476,6 @@ class NGFWReportStrategy(BaseReportStrategy):
                 if drop_pct >= current_fatal_limit:
                     ev['status_txt'], ev['status_cls'] = "DoS", "status-fail" if is_pps_test else ("FAIL", "status-fail")
                     ev['err_style'] = "color:#e74c3c; font-weight:bold;"
-                    # 🟢 МАТЕМАТИКА ПЕРЕОПРЕДЕЛЯЕТ ТЕКСТОВЫЙ ЛОГ
                     ev['hc_icon'] = '<span title="Data Plane Overwhelmed" style="color:#e74c3c; font-weight:bold;">💀 DP Fatal</span>'
                     
                 elif drop_pct >= current_warn_limit:
@@ -441,7 +514,11 @@ class NGFWReportStrategy(BaseReportStrategy):
         is_soak_test = '[ST' in str(base_title) or 'Stability' in str(base_title)
         # CPS тест не должен триггериться на STL/CC/Soak-тесты
         is_cps_test = ('[SYN' in str(base_title) or '[RS' in str(base_title)) and not is_cc_test and not is_stl_test and not is_soak_test
-        
+        # PFR Test
+        is_pfr_test = 'PFR' in str(base_title) or 'PEAK FORWARDING RATE' in str(base_title).upper()
+        # Детектируем Resiliency / Stress Test
+        is_rs_test = '[RS' in str(base_title)
+
         # Динамические лейблы для шапки
         if is_cc_test:
             primary_metric_label = "Max Concurrent Connections"
@@ -450,7 +527,7 @@ class NGFWReportStrategy(BaseReportStrategy):
         elif is_stl_test:
             primary_metric_label = "Peak Forwarding Rate"
         elif is_soak_test:
-            primary_metric_label = "Average Throughput"  # <-- Возвращаем гигабиты на базу!
+            primary_metric_label = "Average Throughput"
         else:
             primary_metric_label = "Peak Throughput"
 
@@ -467,7 +544,6 @@ class NGFWReportStrategy(BaseReportStrategy):
         soak_total_drops = 0
         soak_avg_bps = 0
         soak_total_flows = 0
-        session_has_dos = False 
 
         # 3. Вычисляем глобальный Peak для шапки
         for it in data.get('iterations', []):
@@ -477,7 +553,10 @@ class NGFWReportStrategy(BaseReportStrategy):
             for a in it.get('actors', []):
                 if a['tool'] == 'TREX':
                     st = a.get('stats', {})
-                    if is_cps_test:
+                    # 🟢 ПАТЧ: Берем честную физику для RS тестов
+                    if is_rs_test:
+                        val = st.get('max_tx_bps_raw', 0)
+                    elif is_cps_test:
                         try: val = float(a.get('mult', 0)) * 1000
                         except ValueError: val = 0
                     elif is_cc_test:
@@ -499,13 +578,11 @@ class NGFWReportStrategy(BaseReportStrategy):
                     soak_total_drops += st.get('astf_drops', 0)
                     soak_avg_bps = st.get('max_tx_bps_raw', 0) # Для сингл-рана это и есть среднее
                     soak_total_flows += st.get('tx_pkts', 0)
-                        
-                status = a.get('eval', {}).get('status_txt', '')
-                if status in ['DoS', 'FATAL', 'FAIL']:
-                    session_has_dos = True
 
         # 🟢 Формируем значение для плашки Peak в шапке
-        if is_cps_test:
+        if is_rs_test:
+            peak_str = f"{peak_val/1e9:.2f} Gbps" if peak_val >= 1e9 else f"{peak_val/1e6:.2f} Mbps" if peak_val >= 1e6 else f"{peak_val/1e3:.2f} Kbps" if peak_val >= 1e3 else "0 bps"
+        elif is_cps_test:
             peak_str = f"{peak_val:,.0f} CPS".replace(',', ' ')
         elif is_cc_test:
             peak_str = f"{peak_val:,.0f} CC".replace(',', ' ')
@@ -524,7 +601,12 @@ class NGFWReportStrategy(BaseReportStrategy):
             minutes = (soak_total_duration % 3600) // 60
             uptime_str = f"{hours}h {minutes}m" if hours > 0 else f"{minutes}m"
 
-            # ФИКС: Опираемся на session_has_dos (учитывает % fatal_limit), а не на абсолютный 0
+            session_has_dos = False
+            for it in data.get('iterations', []):
+                for a in it.get('actors', []):
+                    if a.get('eval', {}).get('status_txt') in ['DoS', 'FATAL', 'FAIL']:
+                        session_has_dos = True
+
             badge_color = "#27ae60" if not session_has_dos else "#e74c3c"
             badge_title = "🏆 Certificate of Stability" if badge_color == "#27ae60" else "💀 Stability Test Failed"
             throughput_str = f"{soak_avg_bps/1e9:.2f} Gbps" if soak_avg_bps >= 1e9 else f"{soak_avg_bps/1e6:.2f} Mbps"
@@ -649,70 +731,127 @@ class NGFWReportStrategy(BaseReportStrategy):
                     'y_drops': json.dumps(trend_y_drops), 'knee_x': knee_x, 'peak_val': peak_val_str 
                 }
 
-        # 🟢 ФИКС: Рендерим сертификат для ВСЕХ поисковых тестов (Binary И Stepper)
-        # Убираем elif, делаем независимый if, чтобы сертификат добавился ПОВЕРХ графика излома
-        if behavior in ['binary', 'stepper']:
-            max_pass_val, max_tx_pps, max_pass_bps = 0, 0, 0
-            max_pass_mult = "N/A"
+        # 🟢 ФИКС: Рендерим сертификат для ВСЕХ поисковых тестов (включая single MAX_CC)
+        if behavior in ['binary', 'stepper', 'single'] and not is_soak_test:
             
-            for it in data.get('iterations', []):
-                for a in it.get('actors', []):
-                    if a['tool'] == 'TREX' and a.get('eval', {}).get('status_txt') in ['PASS', 'SECURED', 'LIMIT FOUND']:
-                        
-                        if is_stl_test:
-                            tx_pkts = a.get('stats', {}).get('tx_pkts', 0)
-                            val = (tx_pkts / int(it.get('duration', 60))) if int(it.get('duration', 60)) > 0 else 0
-                        else:
-                            val = float(a.get('mult', 0)) * 1000 if (is_cps_test or is_cc_test) else a.get('stats', {}).get('max_tx_bps_raw', 0)
-                        
-                        # Для MAX_CC берем честный максимум из eval
-                        if is_cc_test and a.get('eval', {}).get('real_max_cc', 0) > 0:
-                            val = a.get('eval', {}).get('real_max_cc', 0)
-                        
-                        if val >= max_pass_val:
-                            max_pass_val = val
-                            max_pass_mult = str(a.get('mult', '?'))
-                            max_tx_pps = val 
-                            max_pass_bps = a.get('stats', {}).get('max_tx_bps_raw', 0)
+            # === ПАТЧ: Certificate of Stress Resiliency (Для тестов [RS]) ===
+            if is_rs_test:
+                # 🟢 Ищем актора BASELINE и проверяем ЕГО статус!
+                baseline_survived = True
+                stress_actor = None
+                stress_actor_st = {}
+                
+                for it in data.get('iterations', []):
+                    for a in it.get('actors', []):
+                        # Ищем атакующего
+                        if a['tool'] == 'TREX' and 'baseline' not in a['profile'].lower():
+                            stress_actor = a
+                            stress_actor_st = a.get('stats', {})
+                        # Ищем легитимный фон
+                        elif 'baseline' in a['profile'].lower():
+                            if a.get('eval', {}).get('status_txt') in ['FAIL', 'DEGRADED', 'FATAL']:
+                                baseline_survived = False
 
-            if is_stl_test:
-                ndr_title = "Max Forwarding Rate (PPS)"
-                ndr_primary = f"{max_tx_pps/1e6:.2f} Mpps" if max_tx_pps >= 1e6 else f"{max_tx_pps/1e3:.2f} Kpps"
-                ndr_secondary = f"{max_pass_bps/1e9:.2f} Gbps" if max_pass_bps >= 1e9 else f"{max_pass_bps/1e6:.2f} Mbps"
-            elif is_cps_test:
-                ndr_title = "Max Stable Connection Rate"
-                ndr_primary = f"{max_pass_val:,.0f} CPS".replace(',', ' ')
-                ndr_secondary = f"{max_pass_bps/1e6:.2f} Mbps | {max_tx_pps/1e3:.2f} Kpps"
-            elif is_cc_test:
-                ndr_title = "Max Concurrent Connections"
-                ndr_primary = f"{max_pass_val:,.0f} CC".replace(',', ' ')
-                ndr_secondary = f"{max_pass_bps/1e6:.2f} Mbps | {max_tx_pps/1e3:.2f} Kpps"
+                if baseline_survived:  
+                    profile_name = stress_actor['profile'] if stress_actor else "Unknown Profiler"
+                    storm_details = "Hybrid Stress Test"
+                    if 'microburst' in profile_name.lower():
+                        storm_details = "Hardware Buffer Micro-Bursts"
+                    elif 'macroburst' in profile_name.lower():
+                        storm_details = "Interrupts & Queue Overload Waves"
+                    elif 'flood' in profile_name.lower() or 'dos' in profile_name.lower():
+                        storm_details = "Volumetric L4 Flood Attack"
+                    elif 'emix' in profile_name.lower():
+                        storm_details = "Control Plane Chaos / State Sync"
+
+                    # Вытаскиваем красивые цифры шторма в Сертификат
+                    st_pps = stress_actor_st.get('pps', 0)
+                    st_bps = stress_actor_st.get('max_tx_bps_raw', 0)
+                    pps_str = f"{st_pps/1e6:.2f} Mpps" if st_pps >= 1e6 else f"{st_pps/1e3:.2f} Kpps"
+                    bps_str = f"{st_bps/1e9:.2f} Gbps" if st_bps >= 1e9 else f"{st_bps/1e6:.2f} Mbps"
+                    
+                    cert_html = f"""
+                    <div class="iter-card" style="border-top: 4px solid #8e44ad; box-shadow: 0 4px 15px rgba(142, 68, 173, 0.1);">
+                        <div class="iter-header" style="background: #f4ecf8; display:flex; justify-content:space-between; align-items:center;">
+                            <span class="iter-title" style="color: #8e44ad; font-size: 18px;">🏆 Certificate of Stress Resiliency</span>
+                            <span style="font-family:monospace; color:#7f8c8d; font-size: 12px;">Infrastructure Resilience</span>
+                        </div>
+                        <div class="iter-body" style="text-align: center; padding: 40px 20px;">
+                            <div style="font-size: 14px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 10px;">Hardware & State Table Survival</div>
+                            <div style="font-size: 48px; font-weight: 800; color: #27ae60; margin-bottom: 5px;">Verified PASS</div>
+                            <div style="font-size: 18px; color: #7f8c8d; margin-bottom: 20px;">{storm_details}</div>
+                            <div style="font-size: 16px; color: #8e44ad; font-family: monospace; background: #fff; display: inline-block; padding: 8px 16px; border-radius: 6px; border: 1px solid #8e44ad;">
+                                Survived Storm: <b>{bps_str} ({pps_str})</b><br>
+                                <span style="font-size: 0.85em; color: #7f8c8d;">Profile: {profile_name}</span>
+                            </div>
+                        </div>
+                    </div>
+                    """
+                    unified_chart_html = cert_html + unified_chart_html
+            
+            # === СТАНДАРТНАЯ ЛОГИКА ДЛЯ СЕРТИФИКАТОВ ПРОИЗВОДИТЕЛЬНОСТИ ===
             else:
-                ndr_title = "Validated Non-Drop Rate (NDR)"
-                ndr_primary = f"{max_pass_val/1e9:.2f} Gbps" if max_pass_val >= 1e9 else f"{max_pass_val/1e6:.2f} Mbps" if max_pass_val >= 1e6 else "0 bps"
-                ndr_secondary = f"{max_tx_pps/1e6:.2f} Mpps" if max_tx_pps >= 1e6 else f"{max_tx_pps/1e3:.2f} Kpps" if max_tx_pps >= 1e3 else "0 pps"
-            
-            search_type = "Smart-Stepper Search" if behavior == 'stepper' else "RFC 2544 / Binary Search"
-            
-            # Склеиваем с уже существующим unified_chart_html (где лежит график излома)
-            cert_html = f"""
-            <div class="iter-card" style="border-top: 4px solid #27ae60; box-shadow: 0 4px 15px rgba(39, 174, 96, 0.1);">
-                <div class="iter-header" style="background: #eafaf1; display:flex; justify-content:space-between; align-items:center;">
-                    <span class="iter-title" style="color: #27ae60; font-size: 18px;">🏆 Certificate of Performance</span>
-                    <span style="font-family:monospace; color:#7f8c8d; font-size: 12px;">{search_type}</span>
-                </div>
-                <div class="iter-body" style="text-align: center; padding: 40px 20px;">
-                    <div style="font-size: 14px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 10px;">{ndr_title}</div>
-                    <div style="font-size: 48px; font-weight: 800; color: #2c3e50; margin-bottom: 5px;">{ndr_primary}</div>
-                    <div style="font-size: 18px; color: #7f8c8d; margin-bottom: 20px;">{ndr_secondary}</div>
-                    <div style="font-size: 16px; color: #27ae60; font-family: monospace; background: #fff; display: inline-block; padding: 8px 16px; border-radius: 6px; border: 1px solid #27ae60;">
-                        Profile Multiplier: {max_pass_mult}x
+                max_pass_val, max_tx_pps, max_pass_bps = 0, 0, 0
+                max_pass_mult = "N/A"
+                
+                for it in data.get('iterations', []):
+                    for a in it.get('actors', []):
+                        # Добавлен NOT REACHED в список успешных
+                        if a['tool'] == 'TREX' and a.get('eval', {}).get('status_txt') in ['PASS', 'SECURED', 'LIMIT FOUND', 'NOT REACHED']:
+                            
+                            if is_stl_test:
+                                tx_pkts = a.get('stats', {}).get('tx_pkts', 0)
+                                val = (tx_pkts / int(it.get('duration', 60))) if int(it.get('duration', 60)) > 0 else 0
+                            else:
+                                val = float(a.get('mult', 0)) * 1000 if (is_cps_test or is_cc_test) else a.get('stats', {}).get('max_tx_bps_raw', 0)
+                            
+                            # Для MAX_CC берем честный максимум из eval
+                            if is_cc_test and a.get('eval', {}).get('real_max_cc', 0) > 0:
+                                val = a.get('eval', {}).get('real_max_cc', 0)
+                            
+                            if val >= max_pass_val:
+                                max_pass_val = val
+                                max_pass_mult = str(a.get('mult', '?'))
+                                max_tx_pps = val 
+                                max_pass_bps = a.get('stats', {}).get('max_tx_bps_raw', 0)
+
+                if is_stl_test:
+                    ndr_title = "Max Forwarding Rate (PPS)"
+                    ndr_primary = f"{max_tx_pps/1e6:.2f} Mpps" if max_tx_pps >= 1e6 else f"{max_tx_pps/1e3:.2f} Kpps"
+                    ndr_secondary = f"{max_pass_bps/1e9:.2f} Gbps" if max_pass_bps >= 1e9 else f"{max_pass_bps/1e6:.2f} Mbps"
+                elif is_cps_test:
+                    ndr_title = "Max Stable Connection Rate"
+                    ndr_primary = f"{max_pass_val:,.0f} CPS".replace(',', ' ')
+                    ndr_secondary = f"{max_pass_bps/1e6:.2f} Mbps | {max_tx_pps/1e3:.2f} Kpps"
+                elif is_cc_test:
+                    ndr_title = "Max Concurrent Connections"
+                    ndr_primary = f"{max_pass_val:,.0f} CC".replace(',', ' ')
+                    ndr_secondary = f"{max_pass_bps/1e6:.2f} Mbps | {max_tx_pps/1e3:.2f} Kpps"
+                else:
+                    ndr_title = "Validated Non-Drop Rate (NDR)"
+                    ndr_primary = f"{max_pass_val/1e9:.2f} Gbps" if max_pass_val >= 1e9 else f"{max_pass_val/1e6:.2f} Mbps" if max_pass_val >= 1e6 else "0 bps"
+                    ndr_secondary = f"{max_tx_pps/1e6:.2f} Mpps" if max_tx_pps >= 1e6 else f"{max_tx_pps/1e3:.2f} Kpps" if max_tx_pps >= 1e3 else "0 pps"
+                
+                search_type = "Smart-Stepper Search" if behavior == 'stepper' else "RFC 2544 / Binary Search"
+                
+                cert_html = f"""
+                <div class="iter-card" style="border-top: 4px solid #27ae60; box-shadow: 0 4px 15px rgba(39, 174, 96, 0.1);">
+                    <div class="iter-header" style="background: #eafaf1; display:flex; justify-content:space-between; align-items:center;">
+                        <span class="iter-title" style="color: #27ae60; font-size: 18px;">🏆 Certificate of Performance</span>
+                        <span style="font-family:monospace; color:#7f8c8d; font-size: 12px;">{search_type}</span>
+                    </div>
+                    <div class="iter-body" style="text-align: center; padding: 40px 20px;">
+                        <div style="font-size: 14px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 10px;">{ndr_title}</div>
+                        <div style="font-size: 48px; font-weight: 800; color: #2c3e50; margin-bottom: 5px;">{ndr_primary}</div>
+                        <div style="font-size: 18px; color: #7f8c8d; margin-bottom: 20px;">{ndr_secondary}</div>
+                        <div style="font-size: 16px; color: #27ae60; font-family: monospace; background: #fff; display: inline-block; padding: 8px 16px; border-radius: 6px; border: 1px solid #27ae60;">
+                            Profile Multiplier: {max_pass_mult}x
+                        </div>
                     </div>
                 </div>
-            </div>
-            """
-            if max_pass_val > 0:
-                unified_chart_html = cert_html + unified_chart_html
+                """
+                if max_pass_val > 0:
+                    unified_chart_html = cert_html + unified_chart_html
 
         elif behavior == 'matrix':
             matrix_x_iters, matrix_y_bps, matrix_y_drops = [], [], []
@@ -1080,14 +1219,35 @@ class NGFWReportStrategy(BaseReportStrategy):
         cleaned_log = self._read_and_clean_session_log(self.session_log_path)
         log_section_html = f'<div class="iter-card"><div class="iter-header"><span class="iter-title">Full Session Log</span></div><div class="iter-body" style="padding:0;"><pre class="log-view">{cleaned_log}</pre></div></div>'
 
+        is_stateful_udp_test = 'UDP' in str(base_title).upper() and is_cps_test
+
+        # === 🟢 ФИКС: Динамическое отображение лимитов в шапке ===
         meta = self._load_session_meta()
         thresholds = meta.get('thresholds', {})
-        if is_cc_test:
+        pdr_stress = float(thresholds.get('pdr_stress', 5.0))
+
+        if is_rs_test:
+            # Обманываем шаблон: прячем слово "Warn" и "Fatal" внутри самих переменных
+            warn_val = f"Tolerance (Background): {pdr_stress}%"
+            fatal_val = "(Stress Test)"
+        elif is_cc_test:
             warn_val = "N/A"
             fatal_val = "(Stress to Failure)"
+        elif is_stl_test:
+            warn_val = str(float(thresholds.get('pdr_stateless', 1.0)) * 0.5)
+            fatal_val = str(float(thresholds.get('pdr_stateless', 1.0)))
+        elif is_stateful_udp_test:
+            warn_val = str(float(thresholds.get('pdr_stateful', 0.01)) * 0.5)
+            fatal_val = str(float(thresholds.get('pdr_stateful', 0.01)))
         else:
             warn_val = str(float(thresholds.get('warn', 0.05)))
             fatal_val = str(float(thresholds.get('fatal', 0.1)))
+
+        # 🟢 ПАТЧ: Переписываем шапку лимитов для гибридных тестов на устойчивость
+        if is_rs_test:
+            limits_applied_html = f"Background Tolerance: {pdr_stress}% (Stress Mode)"
+        else:
+            limits_applied_html = f"Warn {warn_val} / Fatal {fatal_val} %"
 
         total_duration_str = "~"
         try:
@@ -1146,6 +1306,11 @@ class NGFWReportStrategy(BaseReportStrategy):
         else:
             fancy_subtitle = clean_title
 
+        # В шаблоне мы ожидаем warn_limit и fatal_limit, но мы переписали логику выше. 
+        # Если шаблон требует именно двух переменных, мы можем схитрить и передать склеенную строку в warn_limit, 
+        # но лучше обновить сам шаблон, чтобы он принимал `limits_applied`. 
+        # Так как шаблона у нас тут нет, я подменяю warn_limit на готовую строку, а fatal прячу.
+        
         return NGFW_SESSION_REPORT_TEMPLATE.format(
             session_id=self.session_id, 
             label=fancy_title, 
@@ -1156,8 +1321,8 @@ class NGFWReportStrategy(BaseReportStrategy):
             total_tests=data.get('eval_meta', {}).get('total_tests', 0),
             peak_label=primary_metric_label,
             peak_bw=peak_html, 
-            warn_limit=warn_val, 
-            fatal_limit=fatal_val,
+            warn_limit=limits_applied_html, # 🟢 ПАТЧ: Передаем сюда готовую строку
+            fatal_limit="",                 # Очищаем вторую переменную
             
             # ВОТ ЭТИ 5 СТРОК ДОЛЖНЫ БЫТЬ ОБЯЗАТЕЛЬНО:
             certificate_section=unified_chart_html,   

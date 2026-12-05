@@ -650,19 +650,55 @@ class TRexDriver:
                         sys.stdout.flush()
                         last_log_ts = now
 
-                        # 🟢 АВТОСТОП ЛОГИКА (Continuous Sweep)
+                        # 🟢 АВТОСТОП ЛОГИКА (Continuous Sweep & MAX_CC)
                         if auto_stop_enabled and elapsed > 15:
-                            # Проверяем плато по RX BPS (если льем больше 10 Мбит/с)
-                            if tx_bps > 10_000_000 and (rx_bps - prev_rx_bps) <= (prev_rx_bps * 0.02):
-                                saturation_ticks += 1
+                            # Проверяем, какой это тест (по имени профиля)
+                            if 'max_cc' in os.path.basename(self.profile_path).lower():
+                                # ЛОГИКА ДЛЯ STATE TABLE EXHAUSTION (MAX_CC)
+                                # 1. Коробка умерла: Лавинообразный рост TCP Drops (больше 0.1% от пула сессий, но не меньше 5000)
+                                drop_threshold = max(5000, tcp_active * 0.001)
+                                is_dropping_hard = tcp_drops > drop_threshold
+                                
+                                # 2. Коробка "в полке": сессии перестали расти (прирост < 0.05% за тик)
+                                if 'prev_tcp_active' not in locals(): prev_tcp_active = 0
+                                is_flows_stalled = tcp_active > 100000 and (tcp_active - prev_tcp_active) <= (prev_tcp_active * 0.0005)
+                                prev_tcp_active = tcp_active
+                                
+                                if is_dropping_hard or is_flows_stalled:
+                                    saturation_ticks += 1
+                                else:
+                                    saturation_ticks = 0
+                                    
+                                if saturation_ticks >= 3:
+                                    reason = f"Лавинообразные потери ({tcp_drops} drops)" if is_dropping_hard else f"Плато активных сессий ({tcp_active} CC)"
+                                    Log.warning(f"🛑 AUTO-STOP: Зафиксирован предел таблицы трансляций ({reason}). Завершаем тест досрочно.")
+                                    break
+                            elif 'emix' in os.path.basename(self.profile_path).lower():
+                                # ЛОГИКА ДЛЯ EMIX / SOAK: останавливаем только при росте дропов выше порога
+                                if 'prev_tcp_drops' not in locals(): prev_tcp_drops = 0
+                                drops_delta = max(0, tcp_drops - prev_tcp_drops)
+                                prev_tcp_drops = tcp_drops
+
+                                if tcp_drops > 5000 and drops_delta > 500:
+                                    saturation_ticks += 1
+                                else:
+                                    saturation_ticks = 0
+
+                                if saturation_ticks >= 3:
+                                    Log.warning(f"🛑 AUTO-STOP: Лавинообразный рост TCP Drops ({tcp_drops} total, +{drops_delta}/тик) на EMIX. Завершаем тест досрочно.")
+                                    break
                             else:
-                                saturation_ticks = 0
-                                
-                            if saturation_ticks >= 3:
-                                Log.warning(f"🛑 AUTO-STOP: Обнаружено плато по RX BPS ({rx_str}bps). Достигнут предел DUT. Завершаем тест досрочно.")
-                                break 
-                                
-                            prev_rx_bps = rx_bps
+                                # СТАНДАРТНАЯ ЛОГИКА ДЛЯ NDR (Проверка по RX BPS)
+                                if tx_bps > 10_000_000 and (rx_bps - prev_rx_bps) <= (prev_rx_bps * 0.02):
+                                    saturation_ticks += 1
+                                else:
+                                    saturation_ticks = 0
+                                    
+                                if saturation_ticks >= 3:
+                                    Log.warning(f"🛑 AUTO-STOP: Обнаружено плато по RX BPS ({rx_str}bps). Достигнут предел DUT. Завершаем тест досрочно.")
+                                    break 
+                                    
+                                prev_rx_bps = rx_bps
 
                 except Exception as e:
                     Log.error(f"[{elapsed:3d}s] ASTF Stats Error: {e}")

@@ -7,13 +7,29 @@
 program:
   description: "NGFW: Матрица деградации, емкость, инфраструктурная устойчивость"
   dut:
-#    label: "--=Calibration run=--" #
-#    label: "UserGate DCFW E3010 (UGOS 8.0.0.361689R) [FW]" # [FW, AppID, IPS, GeoIP]
-#    label: "UserGate DCFW E1010 (UGOS 8.0.0.361689R) [FW]" # [FW, AppID, IPS, GeoIP]
-#    label: "Континент 4 (v.4.2.1-758) [FW]" #[♿ FW, AppID, GeoIP, IPS]
+# Политика именования DUT и режимов:
+#
+# МодельDUT (версия ПО) [режим работы]
+#
+# При смене DUT и/или режима работы обязательно 
+# раскомментировать/добавить соответствующий label (примеры ниже)
+#
+#-----------Калибровка стенда/LSS-----------
+#    label: "--=Calibration run=--"
+#-----------UserGate-----------
+#    label: "UserGate DCFW E3010 (UGOS 8.0.0.361689R) [FW]"
+#    label: "UserGate DCFW E3010 (UGOS 8.0.0.361689R) [FW, AppID, IPS, GeoIP]"
+#    label: "UserGate DCFW E1010 (UGOS 8.0.0.361689R) [FW]"
+#    label: "UserGate DCFW E1010 (UGOS 8.0.0.361689R) [FW, AppID, IPS, GeoIP]"
+#-----------Security Code-----------
+#    label: "Континент 4 (v.4.2.1-758) [FW]" 
+#    label: "Континент 4 (v.4.2.1-758) [FW, AppID, GeoIP, IPS]" # ♿ 
+#-----------Positive Technologies-----------
 #    label: "PT NGFW 2010 (v.1.10.2) [FW, AppID, GeoIP]"
 #    label: "PT NGFW 2050 (v.1.10.2) [FW, AppID, GeoIP]"
+#-----------Kaspersky Lab-----------
     label: "Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]"
+#    label: "Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, IPS, GeoIP]"
     type: "NGFW"
     mgmt_ip: "10.0.40.5"  # healthcheck
     datapath:
@@ -23,6 +39,7 @@ program:
       warn: 0.0005
       fatal: 0.001
       pdr_stateless: 1.0 #0.1 # для базовых UDP PPS тестов емкости (RFC 2544)
+      pdr_stateful: 0.01 # <-- ДЛЯ UDP CPS ТЕСТОВ (допуск на in-flight пакеты)
       pdr_stress: 5.0    # для UDP Flood/DoS (выживаемость/штормы)
       malware_block: 97
 
@@ -304,7 +321,9 @@ scenarios:
       actors:
         - <<: *TRex_ASTF
           profile: astf_max_cc  
-          overridemult: 15 
+          overridemult: 15
+          tunables:
+            auto_stop: true
       presets:
         target_1m: 
           label: "🎯 Target: 1M Sessions (2 мин)"
@@ -470,33 +489,31 @@ scenarios:
       actors:
         # --- Актор 1: Базовый L7 фон ---
         - <<: *JMeter_Base
-          duration: 180 
+          duration: 300 
           
         # --- Актор 2: Аппаратные L2/L4 всплески ---
         - tool: "trex"
           profile: "stl_udp_microburst" 
-          delay: 90     
+          delay: 60     
           duration: 60  
-          overridemult: 12000000
+          overridemult: 1
       presets:
         light:
           label: "🌊 Moderate (Light Background + 10G Bursts)"
           overrides: 
             actors: 
               baseline: { threads: 50, override_tput: 500 }
-              # 👇 ДОБАВИЛИ overridemult (скорость внутри всплеска: 10 млн PPS)
-              stl_udp_microburst: 
-                overridemult: 10000000
-                tunables: { burst_size: 1000, gap_usec: 5000 }
+              stl_udp_microburst:
+                overridemult: 1
+                tunables: { burst_size: 20000, gap_usec: 900 }
         severe:
           label: "⚡ Severe (Heavy Background + 40G Bursts)"
           overrides: 
             actors: 
-              baseline: { threads: 400, override_tput: 4000 }
-              # 👇 ДОБАВИЛИ overridemult (скорость внутри всплеска: 14 млн PPS)
-              stl_udp_microburst: 
-                overridemult: 14000000
-                tunables: { burst_size: 5000, gap_usec: 1000 }
+              baseline: { threads: 100, override_tput: 4000 }
+              stl_udp_microburst:
+                overridemult: 1
+                tunables: { burst_size: 80000, gap_usec: 500 }
     RS2_BB:
       label: "Macro-Burst UDP Storm [RS2_BB] (Queue & CPU Stress)"
       prompt: "[INFO]: JMeter держит стабильный L7-фон. TRex накатывает 3 жесткие UDP-волны (по 15 сек). Проверяем зависание CPU и дропы."
@@ -508,42 +525,32 @@ scenarios:
         # --- Актор 2: Шторм 1 (Старт на 60 сек) ---
         - tool: "trex"
           profile: "stl_udp_macroburst" 
-          delay: 60    
-          duration: 15 
-        # --- Актор 3: Шторм 2 (Старт на 105 сек) ---
-        - tool: "trex"
-          profile: "stl_udp_macroburst" 
           delay: 45    
           duration: 15 
-        # --- Актор 4: Шторм 3 (Старт на 150 сек) ---
+        # --- Актор 3: Шторм 2 (Старт на 120 сек) ---
         - tool: "trex"
           profile: "stl_udp_macroburst" 
-          delay: 45    
+          delay: 80    
           duration: 15 
-        # --- Актор 5: Шторм 4 (Старт на 195 сек) ---
+        # --- Актор 4: Шторм 3 (Старт на 180 сек) ---
         - tool: "trex"
           profile: "stl_udp_macroburst" 
-          delay: 45    
-          duration: 15 
-        # --- Актор 6: Шторм 5 (Старт на 240 сек) ---
-        - tool: "trex"
-          profile: "stl_udp_macroburst" 
-          delay: 45    
-          duration: 15 
+          delay: 80    
+          duration: 15
       presets:
         storm_medium:
-          label: "🌊 Medium Storm (1M PPS Waves)"
+          label: "🌊 Medium Storm (10M PPS Waves)"
           overrides: 
             actors: 
               baseline: { threads: 100, override_tput: 1000 }
               # Задаем скорость шторма прямо через tunables
-              stl_udp_macroburst: { tunables: { pps_total: 1000000 } }
+              stl_udp_macroburst: { tunables: { pps_total: 10000000 } }
         storm_extreme:
-          label: "🌊 Extreme Tsunami (5M PPS Waves)"
+          label: "🌊 Extreme Tsunami (20M PPS Waves)"
           overrides: 
             actors: 
               baseline: { threads: 400, override_tput: 4000 }
-              stl_udp_macroburst: { tunables: { pps_total: 5000000 } }
+              stl_udp_macroburst: { tunables: { pps_total: 20000000 } }
     RS3_MW:
       label: "Macro-Burst TCP Storm [RS3_MW] (RAM & GC Stress)"
       prompt: "[INFO]: JMeter держит L7-фон. TRex накатывает 3 жесткие волны TCP-сессий (по 30 сек). Критерий: RAM не должна утекать после спада волн."
@@ -661,6 +668,10 @@ scenarios:
       actors:
         - <<: *TRex_ASTF
           profile: astf_emix_perim
+          tunables:
+            auto_stop: true
+            rampup_sec: 120
+            payload_dir: "{{ paths.payloads }}/iep"  
       presets:
         low: 
           label: "Low Load (8 Hours @ 50%)"

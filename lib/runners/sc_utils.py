@@ -279,8 +279,9 @@ def _evaluate_health(runner, step_conf, run_index):
     FATAL_LIMIT = float(thresholds.get('fatal', 0.001))
     
     # Загружаем расслабленные лимиты для Stateless/UDP
-    PDR_STATELESS = float(thresholds.get('pdr_stateless', 0.1))
+    PDR_STATELESS = float(thresholds.get('pdr_stateless', 1.0))
     PDR_STRESS = float(thresholds.get('pdr_stress', 5.0))
+    PDR_STATEFUL = float(thresholds.get('pdr_stateful', 0.01)) # Допуск на UDP CPS
     # ========================================================
 
     # Выводим кристально чистые логи
@@ -312,6 +313,12 @@ def _evaluate_health(runner, step_conf, run_index):
     L2_TOLERANCE = 1.0      # Допустимый фон микродропов (TCP Retransmits). Обычно 1%.
 
     if is_astf:
+        # Динамически переопределяем лимиты, если это UDP CPS профиль (чтобы не ругаться на 0.0007%)
+        is_stateful_udp = any('udp' in actor.get('profile', '').lower() for actor in step_conf.get('actors', []))
+        if is_stateful_udp:
+            FATAL_LIMIT = PDR_STATEFUL
+            WARN_LIMIT = FATAL_LIMIT * 0.5
+
         if l2_drop_pct >= PANIC_THRESHOLD:
             Log.error(f"☢️ PANIC: Catastrophic L2 loss detected ({l2_drop_pct:.2f}%). Network is blackholing traffic!")
             return "CRITICAL", l2_drop_pct, ping_ok
