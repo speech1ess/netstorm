@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetStorm Load Testing Analytics</title>
+    <style>
+        :root { --bg: #f4f6f9; --card-bg: #ffffff; --text: #2c3e50; --border: #e1e8ed; --primary: #3498db; --success: #2ecc71; --fail: #e74c3c; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+        
+        /* СВЕТЛАЯ ШАПКА */
+        .ns-header { background: var(--card-bg); color: var(--text); padding: 25px 30px; border-radius: 8px; margin-bottom: 30px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); border: 1px solid var(--border); border-top: 4px solid var(--primary); }
+        .ns-title { margin: 0 0 8px 0; font-size: 24px; font-weight: 700; color: #2c3e50; }
+        .ns-title a { text-decoration: none; color: inherit; }
+        .ns-subtitle { font-size: 13px; color: #7f8c8d; margin-bottom: 25px; }
+        
+        /* GRID ДЛЯ ПЛАШЕК */
+        .ns-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-bottom: 10px; }
+        .ns-stat-box { background: #f8f9fa; padding: 15px 20px; border-radius: 8px; border: 1px solid #e1e8ed; transition: transform 0.2s; }
+        .ns-stat-box:hover { transform: translateY(-2px); box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .ns-stat-val { font-size: 26px; font-weight: 800; margin-bottom: 4px; color: #2c3e50; }
+        .ns-stat-lbl { font-size: 11px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; line-height: 1.2; }
+
+        /* НАВИГАЦИЯ */
+        .nav-menu { background: var(--card-bg); padding: 20px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 30px; border-left: 4px solid var(--primary); }
+        .nav-row { margin-bottom: 12px; display: flex; align-items: center; flex-wrap: wrap; }
+        .nav-row:last-child { margin-bottom: 0; }
+        .nav-label { color: #7f8c8d; font-weight: bold; width: 80px; font-size: 14px; margin-right: 10px; flex-shrink: 0; }
+        
+        .mode-toggle-lbl { margin-right: 15px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 5px; color: #2c3e50; text-decoration: none; padding: 5px 10px; border-radius: 5px; transition: background 0.2s; }
+        .mode-toggle-lbl:hover { background: #f1f3f5; }
+        .mode-toggle-lbl input { cursor: pointer; margin-right: 5px; }
+        
+        .ns-chip { position: relative; display: inline-flex; align-items: center; padding: 6px 12px; background: #f8f9fa; border: 1px solid #e2e8f0; border-radius: 20px; margin: 4px 6px 4px 0; font-size: 13px; color: #475569; text-decoration: none; overflow: hidden; transition: all 0.2s; z-index: 1; }
+        .ns-chip:hover { box-shadow: 0 2px 4px rgba(0,0,0,0.08); transform: translateY(-1px); }
+        .ns-chip-bg { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(52, 152, 219, 0.15); z-index: -1; }
+        .ns-chip-count { background: rgba(0,0,0,0.06); padding: 2px 6px; border-radius: 10px; font-size: 11px; margin-left: 8px; font-weight: 700; }
+
+        /* ТАБЛИЦЫ */
+        .day-group { margin-bottom: 30px; }
+        .day-header { font-size: 18px; font-weight: bold; margin-bottom: 15px; color: #34495e; border-bottom: 2px solid var(--primary); padding-bottom: 5px; display: inline-block; }
+        .weekday { color: #95a5a6; font-size: 14px; font-weight: normal; margin-left: 10px; }
+        table { width: 100%; border-collapse: collapse; background: var(--card-bg); border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid var(--border); font-size: 14px; }
+        th { background: #f8f9fa; font-size: 12px; text-transform: uppercase; color: #7f8c8d; letter-spacing: 0.5px; font-weight: 600; }
+        tr:last-child td { border-bottom: none; }
+        tr:hover { background: #fdfefe; }
+        
+        .col-id { width: 140px; font-family: monospace; font-size: 12px; color: #95a5a6; }
+        .col-dut { width: 200px; font-weight: 600; color: #2c3e50; }
+        .col-scenario { font-weight: 500; }
+        .col-sec { width: 80px; text-align: center; font-size: 12px; font-weight: bold; }
+        .col-result { font-weight: bold; color: #2c3e50; width: 120px; }
+        .col-status { width: 40px; text-align: center; font-size: 18px; }
+        .col-actions { width: 120px; text-align: right; }
+        
+        .btn { display: inline-block; padding: 6px 12px; border-radius: 4px; text-decoration: none; font-size: 13px; font-weight: 500; transition: background 0.2s; }
+        .btn-report { background: var(--primary); color: white; }
+        .btn-report:hover { background: #2980b9; }
+        .btn-log { background: #95a5a6; color: white; margin-left: 5px; }
+        .btn-log:hover { background: #7f8c8d; }
+        
+        .badge-on { color: #e74c3c; }
+        .badge-off { color: #bdc3c7; }
+
+        /* EXECUTIVE CARD */
+        .summary-card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 40px; border-top: 4px solid #8e44ad; }
+        .summary-title { font-size: 18px; font-weight: bold; color: #2c3e50; margin-bottom: 5px; }
+        .summary-subtitle { font-size: 13px; color: #7f8c8d; margin-bottom: 15px; }
+        .mode-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 15px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+        .mode-tab-btn { background: #f8f9fa; border: 1px solid var(--border); color: #2c3e50; padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; transition: all 0.15s; }
+        .mode-tab-btn:hover { background: #ebf5fb; border-color: var(--primary); }
+        .mode-tab-btn.active { background: #8e44ad; color: #fff; border-color: #8e44ad; }
+        .mode-panel { display: none; }
+        .mode-panel.active { display: block; }
+        .summary-table th { background: #f4ecf8; color: #8e44ad; font-weight: bold; }
+        .summary-table a { color: var(--primary); text-decoration: none; font-family: monospace; font-weight: bold; }
+        .summary-table a:hover { text-decoration: underline; }
+        .summary-metric { font-size: 14px; color: #2c3e50; }
+        
+        .rep-ok td { background-color: #eafaf1; }
+        .rep-ok .summary-metric { font-weight: 800; color: #1e8449; }
+        .rep-warn td { background-color: #fef9e7; }
+        .rep-warn .summary-metric { font-weight: 700; color: #9a7d0a; }
+        .rep-single .summary-metric { font-weight: 600; color: #2c3e50; }
+        .rep-legend { margin-top: 12px; font-size: 12px; color: #7f8c8d; display: flex; gap: 18px; flex-wrap: wrap; }
+        .rep-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; margin-right: 5px; border: 1px solid rgba(0,0,0,0.1); }
+
+        /* КАТЕГОРИИ (АККОРДЕОН) */
+        .ns-category-details { margin-bottom: 15px; background: #fff; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,0.02); }
+        .ns-category-summary { padding: 12px 15px; background: #f8f9fa; font-weight: 700; color: #2c3e50; cursor: pointer; list-style: none; display: flex; align-items: center; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; transition: background 0.2s; }
+        .ns-category-summary:hover { background: #f1f3f5; }
+        .ns-category-summary::-webkit-details-marker { display: none; }
+        .ns-category-summary::before { content: '▶'; display: inline-block; margin-right: 10px; font-size: 10px; color: #7f8c8d; transition: transform 0.2s; }
+        .ns-category-details[open] .ns-category-summary::before { transform: rotate(90deg); }
+        .ns-category-details .summary-table { margin-bottom: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; }
+        .ns-category-details[open] .ns-category-summary { border-bottom: 1px solid var(--border); }
+
+        /* GLOBAL DASHBOARD (CSS BARS) */
+        .global-dash { border-top: 4px solid #1abc9c; margin-bottom: 30px; transition: all 0.3s; overflow: hidden; }
+        .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 15px; }
+        @media (max-width: 900px) { .dash-grid { grid-template-columns: 1fr; } }
+        .dash-col-title { font-size: 15px; font-weight: 700; color: #34495e; text-align: center; margin-bottom: 20px; text-transform: uppercase; letter-spacing: 1px; }
+        .bar-chart { display: flex; align-items: flex-end; justify-content: center; gap: 35px; height: 200px; padding-bottom: 50px; position: relative; border-bottom: 2px solid #e1e8ed; }
+        .bar-group { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: 50px; height: 100%; position: relative; }
+        .bar { width: 100%; border-radius: 4px 4px 0 0; background: linear-gradient(to top, #3498db, #2980b9); position: relative; transition: height 0.5s ease-out; min-height: 2px; }
+        .bar-val { position: absolute; top: -25px; left: 50%; transform: translateX(-50%); font-size: 13px; font-weight: 800; color: #2c3e50; white-space: nowrap; }
+        .bar-lbl { position: absolute; bottom: -45px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 700; color: #7f8c8d; text-align: center; width: 85px; line-height: 1.2; word-wrap: break-word; }
+    </style>
+</head>
+<body>
+    <div class="ns-header">
+        <h1 class="ns-title"><a href="http://10.207.129.23:8080/">NetStorm Load Testing Reports</a></h1>
+        <!-- Заодно можно менять подзаголовок, чтобы было понятнее -->
+        <div class="ns-subtitle">Generated: {{ generated_ts }} | {% if is_dut_page %}DUT Profile{% else %}Complete Testing Analytics{% endif %}</div>
+        
+        <!-- ПРЯЧЕМ ГЛОБАЛЬНУЮ СТАТИСТИКУ НА СТРАНИЦАХ ЖЕЛЕЗОК -->
+        {% if not is_dut_page %}
+        <div class="ns-stats-grid">
+            <div class="ns-stat-box" style="border-left-color: #3b82f6;">
+                <div class="ns-stat-val">{{ stats.total_runs }}</div>
+                <div class="ns-stat-lbl">Total Tests</div>
+            </div>
+            <div class="ns-stat-box" style="border-left-color: #8b5cf6;">
+                <div class="ns-stat-val">{{ stats.total_duration_fmt }}</div>
+                <div class="ns-stat-lbl">Total Execution Time</div>
+            </div>
+            <div class="ns-stat-box" style="border-left-color: #10b981;">
+                <div class="ns-stat-val">{{ stats.total_months }}</div>
+                <div class="ns-stat-lbl">Months Active</div>
+            </div>
+            <div class="ns-stat-box" style="border-left-color: #f59e0b;">
+                <div class="ns-stat-val">{{ stats.total_duts }}</div>
+                <div class="ns-stat-lbl">DUT Models</div>
+            </div>
+            <div class="ns-stat-box" style="border-left-color: #ec4899;">
+                <div class="ns-stat-val">{{ stats.total_vendors }}</div>
+                <div class="ns-stat-lbl">Vendors</div>
+            </div>
+            <div class="ns-stat-box" style="border-left-color: #06b6d4;">
+                <div class="ns-stat-val">{{ stats.max_dut_tests }}</div>
+                <div class="ns-stat-lbl">Max ({{ stats.max_dut_name }})</div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Навигация -->
+    <div class="nav-menu">
+        <div class="nav-row">
+            <span class="nav-label">Программа:</span> 
+            <a href="{{ link_ngfw }}#ngfw" class="mode-toggle-lbl"><input type="radio" name="global_type" value="ngfw" {{ 'checked' if chk_ngfw else '' }}> 🛡️ NGFW</a>
+            <a href="{{ link_ddos }}#anti-ddos" class="mode-toggle-lbl"><input type="radio" name="global_type" value="anti-ddos" {{ 'checked' if chk_ddos else '' }}> 🌊 Anti-DDoS</a>
+        </div>
+        <div class="nav-row">
+            <span class="nav-label">По дате:</span>
+            {% for m in sorted_months %}
+                {% set link = 'index.html' if loop.first else 'archive_' ~ m|replace('-', '_') ~ '.html' %}
+                {% set count = month_counts[m] %}
+                {% if count < 10 %}
+                    {% set bg = "background: #f8f9fa; border-color: #e2e8f0; color: #475569;" %}
+                    {% set c_style = "background: #e2e8f0; color: #64748b;" %}
+                {% else %}
+                    {% set ratio = (count / stats.max_m_count) ** 0.5 %}
+                    {% set hue = (120 * (1 - ratio))|int %}
+                    {% set bg = "background: hsla(" ~ hue ~ ", 80%, 50%, 0.15); border-color: hsla(" ~ hue ~ ", 70%, 50%, 0.3); color: hsla(" ~ hue ~ ", 90%, 25%, 1);" %}
+                    {% set c_style = "background: hsla(" ~ hue ~ ", 80%, 50%, 0.25); color: hsla(" ~ hue ~ ", 90%, 20%, 1);" %}
+                {% endif %}
+                {% set active_border = "border: 2px solid hsla(" ~ hue ~ ", 80%, 40%, 1);" if (count >= 10 and m == active_page_key) else ("border: 2px solid #3b82f6;" if m == active_page_key else "") %}
+                <a href="{{ link }}" class="ns-chip" style="{{ bg }} {{ active_border }}">{{ m }} <span class="ns-chip-count" style="{{ c_style }}">{{ count }}</span></a>
+            {% endfor %}
+        </div>
+        <div class="nav-row">
+            <span class="nav-label">По DUT:</span>
+            {% if sorted_duts %}
+                {% for d_key in sorted_duts %}
+                    {% if d_key != 'calibration' %}
+                        {% set count = dut_counts[d_key] %}
+                        {% set percent = ((count / stats.max_dut_count) * 100)|int %}
+                        {% set active_cls = " border: 2px solid #3b82f6;" if d_key == active_page_key else "" %}
+                        <a href="dut_{{ d_key }}.html" class="ns-chip dut-chip type-{{ dut_type_map.get(d_key, 'ngfw') }}" style="{{ active_cls }}">
+                            <div class="ns-chip-bg" style="width: {{ percent }}%;"></div>
+                            {{ dut_display_map[d_key] }} <span class="ns-chip-count">{{ count }}</span>
+                        </a>
+                    {% endif %}
+                {% endfor %}
+            {% else %}
+                <span style="color: #bdc3c7;">Нет данных оборудования</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Глобальный дашборд (графики) показывается, только если он передан -->
+    {% if global_dashboard_html %}
+        {{ global_dashboard_html|safe }}
+    {% endif %}
+
+    <!-- Сводка по железу (только на страницах DUT) -->
+    {% if is_dut_page %}
+        {{ dut_summary_html|safe }}
+    {% endif %}
+    
+    <!-- Таблицы тестов -->
+    {% for day in sorted_days %}
+        <div class="day-group">
+            <div class="day-header">{{ day_groups[day][0].day_label }} <span class="weekday">{{ day_groups[day][0].weekday }}</span></div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="col-id">Session ID</th>
+                        <th class="col-dut">DUT</th>
+                        <th class="col-status">St</th>
+                        <th class="col-scenario">Scenario</th>
+                        <th class="col-sec">IPS/AV</th>
+                        <th class="col-result">Validated Result</th>
+                        <th class="col-actions">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for run in day_groups[day] %}
+                        <tr class="test-row type-{{ run.meta.get('type', 'ngfw') }}">
+                            <td class="col-id">{{ run.dir_name }}</td>
+                            <td class="col-dut">{{ run.meta.dut_name }}</td>
+                            <td class="col-status" title="{{ run.meta.status_text }}">{{ run.meta.status_icon }}</td>
+                            <td class="col-scenario">{{ run.meta.scenario_name|safe }}</td>
+                            <td class="col-sec">{{ run.meta.sec_badge|safe }}</td>
+                            <td class="col-result">{{ run.meta.main_metric }}</td>
+                            <td class="col-actions">
+                                {% for lnk in run.links %}
+                                    <a href="{{ lnk.path }}" class="btn {{ lnk.style }}" target="_blank">{{ lnk.icon }}</a>
+                                {% endfor %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endfor %}
+    
+    <script>
+        function toggleGlobalMode(forceMode = null) {
+            let isDdos = false;
+            let ngfwRadio = document.querySelector('input[name="global_type"][value="ngfw"]');
+            let ddosRadio = document.querySelector('input[name="global_type"][value="anti-ddos"]');
+            
+            if (forceMode === 'anti-ddos' && ddosRadio) {
+                ddosRadio.checked = true;
+                isDdos = true;
+            } else if (forceMode === 'ngfw' && ngfwRadio) {
+                ngfwRadio.checked = true;
+                isDdos = false;
+            } else if (ddosRadio) {
+                isDdos = ddosRadio.checked;
+            }
+            
+            document.querySelectorAll('.test-row').forEach(row => {
+                if (isDdos) {
+                    row.style.display = row.classList.contains('type-anti-ddos') ? '' : 'none';
+                } else {
+                    row.style.display = row.classList.contains('type-ngfw') ? '' : 'none';
+                }
+            });
+
+            document.querySelectorAll('.dut-chip').forEach(chip => {
+                if (isDdos) {
+                    chip.style.display = chip.classList.contains('type-anti-ddos') ? 'inline-flex' : 'none';
+                } else {
+                    chip.style.display = chip.classList.contains('type-ngfw') ? 'inline-flex' : 'none';
+                }
+            });
+            
+            document.querySelectorAll('.day-group').forEach(group => {
+                const hasVisibleTests = Array.from(group.querySelectorAll('.test-row')).some(row => row.style.display !== 'none');
+                group.style.display = hasVisibleTests ? '' : 'none';
+            });
+
+            const dash = document.querySelector('.global-dash');
+            if (dash) {
+                dash.style.display = isDdos ? 'none' : 'block';
+            }
+        }
+
+        function switchModeTab(evt, panelId) {
+            const card = evt.currentTarget.closest('.summary-card');
+            if (!card) return;
+            card.querySelectorAll('.mode-tab-btn').forEach(btn => btn.classList.remove('active'));
+            card.querySelectorAll('.mode-panel').forEach(panel => panel.classList.remove('active'));
+            evt.currentTarget.classList.add('active');
+            const target = card.querySelector('#' + panelId);
+            if (target) target.classList.add('active');
+        }
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            if (window.location.hash === '#anti-ddos') {
+                toggleGlobalMode('anti-ddos');
+            } else if (window.location.hash === '#ngfw') {
+                toggleGlobalMode('ngfw');
+            } else {
+                toggleGlobalMode();
+            }
+        });
+    </script>
+</body>
+</html>

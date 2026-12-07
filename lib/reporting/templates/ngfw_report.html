@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Load Test: {{ session_id }}</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #eaeff2; color: #333; margin: 0; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; padding: 0; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); overflow: hidden; }
+
+        /* HEADER STYLES */
+        .report-header { background: #2c3e50; color: white; padding: 30px 40px; }
+        .report-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; color: #bdc3c7; margin-bottom: 10px; }
+        .scenario-title { font-size: 28px; font-weight: 700; margin: 0; line-height: 1.2; }
+        .scenario-subtitle { font-size: 18px; color: #3498db; margin-top: 8px; font-weight: 500; }
+        .session-meta { margin-top: 15px; font-size: 14px; color: #ecf0f1; opacity: 0.8; font-family: monospace; }
+
+        /* CONTENT PADDING */
+        .content { padding: 40px; }
+
+        h2 { color: #34495e; margin-top: 40px; margin-bottom: 20px; font-size: 1.5em; border-left: 5px solid #3498db; padding-left: 15px; }
+
+        /* META GRID (KPIs) */
+        .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 20px; margin-bottom: 40px; }
+        .meta-card { background: #f8f9fa; padding: 20px; border-radius: 8px; border: 1px solid #eee; }
+        .meta-label { font-size: 11px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
+        .meta-value { font-size: 24px; font-weight: 700; color: #2c3e50; }
+
+        /* TABLES */
+        table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 14px; }
+        th { text-align: left; background: #ecf0f1; padding: 12px 15px; font-weight: 600; color: #7f8c8d; text-transform: uppercase; font-size: 12px; }
+        td { padding: 12px 15px; border-bottom: 1px solid #eee; vertical-align: middle; }
+        tr:hover td { background: #fdfdfd; }
+
+        /* STATUS BADGES */
+        .status-pass { color: #27ae60; font-weight: bold; background: rgba(39, 174, 96, 0.1); padding: 4px 8px; border-radius: 4px; display: inline-block; }
+        .status-fail { color: #e74c3c; font-weight: bold; background: rgba(231, 76, 60, 0.1); padding: 4px 8px; border-radius: 4px; display: inline-block; }
+        .status-warning { color: #f39c12; font-weight: bold; background: rgba(243, 156, 18, 0.1); padding: 4px 8px; border-radius: 4px; display: inline-block; }
+        .status-blocked { color: #2980b9; font-weight: bold; background: rgba(41, 128, 185, 0.1); padding: 4px 8px; border-radius: 4px; display: inline-block; }
+
+        /* ROW BACKGROUNDS */
+        .row-pass td { background-color: rgba(46, 204, 113, 0.08) !important; }
+        .row-fail td { background-color: rgba(231, 76, 60, 0.03) !important; }
+
+        /* ITERATION CARDS */
+        .iter-card { border: 1px solid #e0e0e0; border-radius: 8px; margin-bottom: 30px; overflow: hidden; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.02); }
+        .iter-header { background: #f8f9fa; padding: 15px 20px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+        .iter-title { font-weight: 700; font-size: 16px; color: #2c3e50; }
+        .iter-meta { font-size: 13px; color: #7f8c8d; font-family: monospace; }
+        .iter-body { padding: 20px; }
+
+        /* LOG VIEWER */
+        .log-view { background: #2c3e50; color: #f1f1f1; padding: 15px; margin: 0; font-family: monospace; font-size: 12px; overflow-x: auto; max-height: 600px; white-space: pre-wrap; }
+
+        /* BUTTONS & LINKS */
+        .btn-group { display: flex; flex-wrap: wrap; gap: 8px; }
+        .btn { display: inline-flex; align-items: center; padding: 6px 12px; background: #fff; color: #2c3e50; text-decoration: none; border-radius: 4px; font-size: 12px; font-weight: 500; border: 1px solid #bdc3c7; transition: all 0.2s; }
+        .btn:hover { background: #f1f2f6; border-color: #95a5a6; }
+        .btn-primary { background: #3498db; color: white; border-color: #2980b9; }
+        .btn-primary:hover { background: #2980b9; color: white; }
+        .btn-console { background: #34495e; color: #ecf0f1; border-color: #2c3e50; font-family: monospace; }
+        .btn-console:hover { background: #2c3e50; color: white; }
+
+        .footer { margin-top: 50px; text-align: center; color: #bdc3c7; font-size: 12px; padding-bottom: 20px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="report-header">
+        <div class="report-label">Load Testing Report</div>
+        <div class="scenario-title">{{ title_html | safe }}</div>
+        <div class="scenario-subtitle">{{ subtitle_html | safe }}</div>
+        <div class="session-meta">SESSION ID: {{ session_id }}</div>
+    </div>
+
+    <div class="content">
+        <div class="meta-grid">
+            <div class="meta-card">
+                <div class="meta-label">Start Time</div>
+                <div class="meta-value" style="font-size:18px">{{ start_time }}</div>
+            </div>
+            <div class="meta-card">
+                <div class="meta-label">Total Duration</div>
+                <div class="meta-value">{{ total_duration }}</div>
+            </div>
+            <div class="meta-card">
+                <div class="meta-label">Iterations</div>
+                <div class="meta-value">{{ run_count }}</div>
+            </div>
+            <div class="meta-card">
+                <div class="meta-label">Total Tests</div>
+                <div class="meta-value" style="color:#2980b9;">{{ total_tests }}</div>
+            </div>
+            <div class="meta-card">
+                <div class="meta-label">{{ peak_label }}</div>
+                <div class="meta-value" style="color:#27ae60;">{{ peak_bw | safe }}</div>
+            </div>
+        </div>
+
+        <div class="iter-card" style="margin-top: 30px;">
+            <div class="iter-header">
+                <span class="iter-title">Execution Overview</span>
+                <span style="font-size: 13px; color: #7f8c8d; font-family: monospace;">
+                    Limits Applied: <b style="color:#f39c12">Warn {{ warn_limit }}</b> / <b style="color:#e74c3c">Fatal {{ fatal_limit }}</b> %
+                </span>
+            </div>
+            <div class="iter-body" style="padding: 0; overflow-x: auto;">
+                <table style="margin: 0; border-bottom: none;">
+                    <thead>
+                        <tr>
+                            <th>Target Profile</th>
+                            <th>Start Time</th>
+                            <th>Duration</th>
+                            <th>Load Config</th>
+                            <th>Throughput / RPS</th>
+                            <th>Latency Avg</th> 
+                            <th>Errors</th>
+                            <th>Status</th>
+                            <th>Health</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in overview_rows %}
+                        <tr {% if row.row_class %}class="{{ row.row_class }}"{% endif %} {% if row.row_style %}style="{{ row.row_style }}"{% endif %}>
+                            <td>{{ row.display_name | safe }}</td>
+                            <td>{{ row.start_time }}</td>
+                            <td>{{ row.duration }}s</td>
+                            <td>{{ row.load_config | safe }}</td>
+                            <td>{{ row.rps_display }}</td>
+                            <td>{{ row.response_time | safe }}</td> 
+                            <td style="{{ row.err_style }}">{{ row.err_display | safe }}</td>
+                            <td><span class="{{ row.status_cls }}">{{ row.status_txt }}</span></td>
+                            <td style="text-align:center; font-size:1.2em;">{{ row.hc_icon | safe }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {{ certificate_html | safe }}
+        
+        {{ chart_html | safe }}
+
+        <h2>Artifacts & Downloads</h2>
+        {% for iteration in artifacts %}
+        <div class="iter-card">
+            <div class="iter-header"><span class="iter-title">Iteration #{{ iteration.id }} Artifacts</span></div>
+            <div class="iter-body">
+                {% for a in iteration.actors %}
+                <div style="margin-bottom:10px; border-bottom:1px solid #eee; padding-bottom:10px;">
+                    <div style="font-weight:bold; color:#555; margin-bottom:5px; font-size:13px;">
+                        <span style="color:#2980b9;">{{ a.tool }}</span> - {{ a.log }}
+                    </div>
+                    <div style="display:flex; gap:10px;">
+                        {% for link in a.links %}
+                        <a href="{{ link.path }}" class="btn {{ link.style }}" target="_blank">{{ link.name }}</a>
+                        {% endfor %}
+                        {% if a.tool == 'TREX' %}
+                        <a href="stats_{{ a.log | replace('.log', '.json') }}" class="btn btn-console" target="_blank" style="background: #f39c12; color: #fff; border-color: #e67e22;">JSON Stats</a>
+                        {% endif %}
+                    </div>
+                    
+                    {% if a.chart_type == 'flows' %}
+                    <div style="margin-top: 15px; border: 1px solid #e0e0e0; background: #ffffff; padding: 15px; border-radius: 4px;">
+                        <div style="display: flex; gap: 20px; font-family: monospace; margin-bottom: 5px; font-size: 13px; color: #2c3e50;">
+                            <div>PEAK ACTIVE FLOWS: <strong style="color: #2980b9;">{{ a.max_flows }}</strong></div>
+                            <div>TOTAL DROPS: <strong style="color: #e74c3c;">{{ a.total_drops }}</strong></div>
+                        </div>
+                        <div id="chart-{{ iteration.id }}-{{ a.chart_id }}" style="width: 100%; height: 350px;"></div>
+                        <script>
+                            document.addEventListener("DOMContentLoaded", function() {
+                                var chartElem = document.getElementById('chart-{{ iteration.id }}-{{ a.chart_id }}');
+                                if(chartElem) {
+                                    echarts.init(chartElem).setOption({
+                                        title: { text: 'Capacity Degradation over Time', textStyle: { fontSize: 14, color: '#7f8c8d' } },
+                                        tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
+                                        legend: { data: ['Active Connections', 'Packet Drops'], bottom: 0 },
+                                        grid: { top: 40, bottom: 60, left: 60, right: 60 },
+                                        dataZoom: [ { type: 'inside' }, { type: 'slider', bottom: 25, height: 20 } ],
+                                        xAxis: { type: 'category', data: {{ a.chart_x | tojson }}, name: 'Time (s)', axisLine: { lineStyle: { color: '#bdc3c7' } } },
+                                        yAxis: [
+                                            { type: 'value', name: 'Connections', position: 'left', axisLabel: { color: '#2980b9' }, splitLine: { lineStyle: { type: 'dashed', color: '#ecf0f1' } } },
+                                            { type: 'value', name: 'Drops', position: 'right', axisLabel: { color: '#e74c3c' }, splitLine: { show: false } }
+                                        ],
+                                        series: [
+                                            { name: 'Active Connections', type: 'line', smooth: true, symbol: 'none', itemStyle: { color: '#2980b9' }, lineStyle: { width: 3 }, areaStyle: { opacity: 0.1 }, data: {{ a.chart_y1 | tojson }} },
+                                            { name: 'Packet Drops', type: 'line', yAxisIndex: 1, smooth: true, symbol: 'none', itemStyle: { color: '#e74c3c' }, lineStyle: { type: 'dashed', width: 2 }, data: {{ a.chart_y2 | tojson }} }
+                                        ]
+                                    });
+                                }
+                            });
+                        </script>
+                    </div>
+                    {% elif a.chart_type == 'latency' %}
+                    <div style="margin-top: 15px; border: 1px solid #e0e0e0; background: #ffffff; padding: 15px; border-radius: 4px;">
+                        <div style="display: flex; gap: 20px; font-family: monospace; margin-bottom: 5px; font-size: 13px; color: #2c3e50;">
+                            <div>AVG LATENCY: <strong>{{ a.lat_avg }} ms</strong></div>
+                            <div>JITTER: <strong>{{ a.jitter }} µs</strong></div>
+                            <div>TOTAL DROPS: <strong style="color: #e74c3c;">{{ a.total_drops }}</strong></div>
+                        </div>
+                        <div id="chart-{{ iteration.id }}-{{ a.chart_id }}" style="width: 100%; height: 280px;"></div>
+                        <script>
+                            document.addEventListener("DOMContentLoaded", function() {
+                                var chartElem = document.getElementById('chart-{{ iteration.id }}-{{ a.chart_id }}');
+                                if(chartElem) {
+                                    echarts.init(chartElem).setOption({
+                                        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                                        grid: { top: 40, bottom: 60, left: 60, right: 30 },
+                                        dataZoom: [ { type: 'inside' }, { type: 'slider', bottom: 10, height: 20 } ],
+                                        xAxis: { type: 'category', data: {{ a.chart_x | tojson }}, name: 'Задержка', axisLabel: { color: '#7f8c8d', rotate: 45, formatter: function (v) { return (parseInt(v) / 1000).toFixed(1) + ' ms'; } }, axisLine: { lineStyle: { color: '#bdc3c7' } } },
+                                        yAxis: { type: 'log', name: 'Пакеты (Log)', min: 1, splitLine: { lineStyle: { type: 'dashed', color: '#ecf0f1' } }, axisLabel: { color: '#7f8c8d' } },
+                                        series: [{ data: {{ a.chart_y1 | tojson }}, type: 'bar', itemStyle: { color: '#34495e' }, barMaxWidth: 30, markLine: { silent: true, lineStyle: { color: '#e74c3c', type: 'dashed', width: 2 }, label: { formatter: 'SLA (5ms)', position: 'insideEndTop' }, data: [{ xAxis: '5000' }] } }]
+                                    });
+                                }
+                            });
+                        </script>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+
+        <h2>Session Details (Log)</h2>
+        <div class="iter-card">
+            <div class="iter-header"><span class="iter-title">Full Session Log</span></div>
+            <div class="iter-body" style="padding:0;">
+                <pre class="log-view">{{ log_content }}</pre>
+            </div>
+        </div>
+
+        <div class="footer">
+            Generated by NetStorm Load Testing Orchestrator | {{ gen_date }}
+        </div>
+    </div>
+</div>
+</body>
+</html>
