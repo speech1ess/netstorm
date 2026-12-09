@@ -4,64 +4,9 @@
     <meta charset="UTF-8">
     <title>Load Test: {{ session_id }}</title>
     <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <script>if (typeof echarts === 'undefined') { document.write('<script src="../static/echarts.min.js"><\/script>'); }</script>
     <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #eaeff2; color: #333; margin: 0; padding: 20px; }
-        .container { max-width: 1200px; margin: 0 auto; background: white; padding: 0; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); overflow: hidden; }
-
-        /* HEADER STYLES */
-        .report-header { background: #2c3e50; color: white; padding: 30px 40px; }
-        .report-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; color: #bdc3c7; margin-bottom: 10px; }
-        .scenario-title { font-size: 28px; font-weight: 700; margin: 0; line-height: 1.2; }
-        .scenario-subtitle { font-size: 18px; color: #3498db; margin-top: 8px; font-weight: 500; }
-        .session-meta { margin-top: 15px; font-size: 14px; color: #ecf0f1; opacity: 0.8; font-family: monospace; }
-
-        /* CONTENT PADDING */
-        .content { padding: 40px; }
-
-        h2 { color: #34495e; margin-top: 40px; margin-bottom: 20px; font-size: 1.5em; border-left: 5px solid #3498db; padding-left: 15px; }
-
-        /* META GRID (KPIs) */
-        .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 20px; margin-bottom: 40px; }
-        .meta-card { background: #f8f9fa; padding: 20px; border-radius: 8px; border: 1px solid #eee; }
-        .meta-label { font-size: 11px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
-        .meta-value { font-size: 24px; font-weight: 700; color: #2c3e50; }
-
-        /* TABLES */
-        table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 14px; }
-        th { text-align: left; background: #ecf0f1; padding: 12px 15px; font-weight: 600; color: #7f8c8d; text-transform: uppercase; font-size: 12px; }
-        td { padding: 12px 15px; border-bottom: 1px solid #eee; vertical-align: middle; }
-        tr:hover td { background: #fdfdfd; }
-
-        /* STATUS BADGES */
-        .status-pass { color: #27ae60; font-weight: bold; background: rgba(39, 174, 96, 0.1); padding: 4px 8px; border-radius: 4px; display: inline-block; }
-        .status-fail { color: #e74c3c; font-weight: bold; background: rgba(231, 76, 60, 0.1); padding: 4px 8px; border-radius: 4px; display: inline-block; }
-        .status-warning { color: #f39c12; font-weight: bold; background: rgba(243, 156, 18, 0.1); padding: 4px 8px; border-radius: 4px; display: inline-block; }
-        .status-blocked { color: #2980b9; font-weight: bold; background: rgba(41, 128, 185, 0.1); padding: 4px 8px; border-radius: 4px; display: inline-block; }
-
-        /* ROW BACKGROUNDS */
-        .row-pass td { background-color: rgba(46, 204, 113, 0.08) !important; }
-        .row-fail td { background-color: rgba(231, 76, 60, 0.03) !important; }
-
-        /* ITERATION CARDS */
-        .iter-card { border: 1px solid #e0e0e0; border-radius: 8px; margin-bottom: 30px; overflow: hidden; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.02); }
-        .iter-header { background: #f8f9fa; padding: 15px 20px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
-        .iter-title { font-weight: 700; font-size: 16px; color: #2c3e50; }
-        .iter-meta { font-size: 13px; color: #7f8c8d; font-family: monospace; }
-        .iter-body { padding: 20px; }
-
-        /* LOG VIEWER */
-        .log-view { background: #2c3e50; color: #f1f1f1; padding: 15px; margin: 0; font-family: monospace; font-size: 12px; overflow-x: auto; max-height: 600px; white-space: pre-wrap; }
-
-        /* BUTTONS & LINKS */
-        .btn-group { display: flex; flex-wrap: wrap; gap: 8px; }
-        .btn { display: inline-flex; align-items: center; padding: 6px 12px; background: #fff; color: #2c3e50; text-decoration: none; border-radius: 4px; font-size: 12px; font-weight: 500; border: 1px solid #bdc3c7; transition: all 0.2s; }
-        .btn:hover { background: #f1f2f6; border-color: #95a5a6; }
-        .btn-primary { background: #3498db; color: white; border-color: #2980b9; }
-        .btn-primary:hover { background: #2980b9; color: white; }
-        .btn-console { background: #34495e; color: #ecf0f1; border-color: #2c3e50; font-family: monospace; }
-        .btn-console:hover { background: #2c3e50; color: white; }
-
-        .footer { margin-top: 50px; text-align: center; color: #bdc3c7; font-size: 12px; padding-bottom: 20px; }
+        {% include '_report_styles.css' %}
     </style>
 </head>
 <body>
@@ -101,7 +46,13 @@
             <div class="iter-header">
                 <span class="iter-title">Execution Overview</span>
                 <span style="font-size: 13px; color: #7f8c8d; font-family: monospace;">
-                    Limits Applied: <b style="color:#f39c12">Warn {{ warn_limit }}</b> / <b style="color:#e74c3c">Fatal {{ fatal_limit }}</b> %
+                    {% if is_rs_test %}
+                        Limits Applied: <b style="color:#8e44ad">{{ warn_limit }}</b> {{ fatal_limit }}
+                    {% elif warn_limit == 'N/A' %}
+                        Limits Applied: <b style="color:#8e44ad">{{ warn_limit }} {{ fatal_limit }}</b>
+                    {% else %}
+                        Limits Applied: <b style="color:#f39c12">Warn {{ warn_limit }}</b> / <b style="color:#e74c3c">Fatal {{ fatal_limit }}</b> %
+                    {% endif %}
                 </span>
             </div>
             <div class="iter-body" style="padding: 0; overflow-x: auto;">
@@ -138,7 +89,127 @@
             </div>
         </div>
 
-        {{ certificate_html | safe }}
+        <!-- БЛОК СЕРТИФИКАТОВ JINJA2 -->
+        {% if is_soak_test %}
+            <!-- 🏆 Сертификат Soak Теста -->
+            {% set badge_color = "#27ae60" if not session_has_dos else "#e74c3c" %}
+            {% set badge_title = "🏆 Certificate of Stability" if not session_has_dos else "💀 Stability Test Failed" %}
+            <div class="iter-card" style="border-top: 4px solid {{ badge_color }}; box-shadow: 0 4px 15px rgba(0,0,0,0.05);">
+                <div class="iter-header" style="background: #f8f9fa; display:flex; justify-content:space-between; align-items:center;">
+                    <span class="iter-title" style="color: {{ badge_color }}; font-size: 18px; font-weight: bold;">{{ badge_title }}</span>
+                    <span style="font-family:monospace; color:#7f8c8d; font-size: 12px;">Endurance / Soak Test</span>
+                </div>
+                <div class="iter-body" style="text-align: center; padding: 30px 20px;">
+                    <div style="display: flex; justify-content: space-around; flex-wrap: wrap; margin-bottom: 20px;">
+                        <div><div style="font-size: 12px; color: #7f8c8d; text-transform: uppercase;">Continuous Uptime</div><div style="font-size: 32px; font-weight: 800; color: #2c3e50;">{{ uptime_str }}</div></div>
+                        <div><div style="font-size: 12px; color: #7f8c8d; text-transform: uppercase;">Average Load</div><div style="font-size: 32px; font-weight: 800; color: #2c3e50;">{{ throughput_str }}</div></div>
+                        <div><div style="font-size: 12px; color: #7f8c8d; text-transform: uppercase;">Total Drops</div><div style="font-size: 32px; font-weight: 800; color: {{ badge_color }};">{{ "{:,.0f}".format(soak_total_drops) }}</div></div>
+                    </div>
+                    <div style="font-size: 14px; color: #7f8c8d; background: #fff; display: inline-block; padding: 8px 16px; border-radius: 6px; border: 1px solid #ddd;">
+                        Processed approx <b>{{ "{:,.0f}".format(soak_total_flows) }}</b> connections/packets without state table corruption.
+                    </div>
+                </div>
+            </div>
+        {% elif behavior in ['binary', 'stepper', 'single'] %}
+            <!-- 🏆 Сертификат Производительности или Stress Resiliency -->
+            {% if is_rs_test %}
+                <div class="iter-card" style="border-top: 4px solid #8e44ad; box-shadow: 0 4px 15px rgba(142, 68, 173, 0.1);">
+                    <div class="iter-header" style="background: #f4ecf8; display:flex; justify-content:space-between; align-items:center;">
+                        <span class="iter-title" style="color: #8e44ad; font-size: 18px;">🏆 Certificate of Stress Resiliency</span>
+                        <span style="font-family:monospace; color:#7f8c8d; font-size: 12px;">Infrastructure Resilience</span>
+                    </div>
+                    <div class="iter-body" style="text-align: center; padding: 40px 20px;">
+                        <div style="font-size: 14px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 10px;">Hardware & State Table Survival</div>
+                        {% if baseline_survived %}
+                            <div style="font-size: 48px; font-weight: 800; color: #27ae60; margin-bottom: 5px;">Verified PASS</div>
+                        {% else %}
+                            <div style="font-size: 48px; font-weight: 800; color: #e74c3c; margin-bottom: 5px;">FAILED</div>
+                        {% endif %}
+                        <div style="font-size: 18px; color: #7f8c8d; margin-bottom: 20px;">{{ rs_storm_details }}</div>
+                        <div style="font-size: 16px; color: #8e44ad; font-family: monospace; background: #fff; display: inline-block; padding: 8px 16px; border-radius: 6px; border: 1px solid #8e44ad;">
+                            Survived Storm: <b>{{ rs_bps_str }} ({{ rs_pps_str }})</b><br><span style="font-size: 0.85em; color: #7f8c8d;">Profile: {{ rs_profile_name }}</span>
+                        </div>
+                    </div>
+                </div>
+            {% elif max_pass_val > 0 %}
+                <div class="iter-card" style="border-top: 4px solid #27ae60; box-shadow: 0 4px 15px rgba(39, 174, 96, 0.1);">
+                    <div class="iter-header" style="background: #eafaf1; display:flex; justify-content:space-between; align-items:center;">
+                        <span class="iter-title" style="color: #27ae60; font-size: 18px;">🏆 Certificate of Performance</span>
+                        <span style="font-family:monospace; color:#7f8c8d; font-size: 12px;">{{ search_type }}</span>
+                    </div>
+                    <div class="iter-body" style="text-align: center; padding: 40px 20px;">
+                        <div style="font-size: 14px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 10px;">{{ ndr_title }}</div>
+                        <div style="font-size: 48px; font-weight: 800; color: #2c3e50; margin-bottom: 5px;">{{ ndr_primary }}</div>
+                        <div style="font-size: 18px; color: #7f8c8d; margin-bottom: 20px;">{{ ndr_secondary }}</div>
+                        <div style="font-size: 16px; color: #27ae60; font-family: monospace; background: #fff; display: inline-block; padding: 8px 16px; border-radius: 6px; border: 1px solid #27ae60;">
+                            Profile Multiplier: {{ max_pass_mult }}x
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        {% endif %}
+
+        <!-- ГРАФИКИ ПОИСКА И МАТРИЦЫ (НЕЗАВИСИМО ОТ СЕРТИФИКАТА) -->
+        {% if behavior == 'stepper' and not is_stl_test and not is_soak_test and stepper_x_data %}
+            <div class="iter-card" style="border-top: 3px solid #3498db; box-shadow: 0 4px 10px rgba(52, 152, 219, 0.1);">
+                <div class="iter-header" style="background: #ebf5fb;"><span class="iter-title" style="color: #2980b9;">{{ stepper_chart_title }}</span></div>
+                <div class="iter-body">
+                    <div id="stepper-chart" style="width: 100%; height: 350px;"></div>
+                    <script>
+                        document.addEventListener("DOMContentLoaded", function() {
+                            var chartElem = document.getElementById('stepper-chart');
+                            if(chartElem) {
+                                echarts.init(chartElem).setOption({
+                                    tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
+                                    legend: { data: ['{{ stepper_y1_series }}', 'Packet Drops'], bottom: 0 },
+                                    grid: { top: 30, left: 60, right: 60, bottom: 40 },
+                                    xAxis: { type: 'category', data: {{ stepper_x_data | tojson }}, axisLine: { lineStyle: { color: '#bdc3c7' } } },
+                                    yAxis: [
+                                        { type: 'value', name: '{{ stepper_y1_name }}', position: 'left', axisLabel: { color: '#2980b9' }, splitLine: { lineStyle: { type: 'dashed', color: '#ecf0f1' } } },
+                                        { type: 'value', name: 'Drops', position: 'right', axisLabel: { color: '#e74c3c' }, splitLine: { show: false } }
+                                    ],
+                                    series: [
+                                        { name: '{{ stepper_y1_series }}', type: 'line', smooth: true, symbolSize: 7, itemStyle: { color: '#2980b9' }, lineStyle: { width: 3 }, areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(52, 152, 219, 0.28)' }, { offset: 1, color: 'rgba(52, 152, 219, 0.0)' }]) }, data: {{ stepper_y_main | tojson }},
+                                          markLine: { silent: true, symbol: ['none', 'none'], label: { formatter: 'Knee Point\n{c} {{ stepper_y1_name }}', position: 'insideEndTop', color: '#e74c3c', padding: [4, 8], backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 4, borderWidth: 1, borderColor: '#e74c3c' }, lineStyle: { color: '#e74c3c', type: 'dashed', width: 2 }, data: [{ xAxis: '{{ stepper_knee_x }}', name: '{{ stepper_peak_val }}' }] }
+                                        },
+                                        { name: 'Packet Drops', type: 'line', yAxisIndex: 1, smooth: true, itemStyle: { color: '#e74c3c' }, lineStyle: { type: 'dashed', width: 2 }, data: {{ stepper_y_drops | tojson }} }
+                                    ]
+                                });
+                            }
+                        });
+                    </script>
+                </div>
+            </div>
+        {% elif behavior == 'matrix' and matrix_x_iters %}
+            <div class="iter-card" style="border-top: 3px solid #8e44ad; box-shadow: 0 4px 10px rgba(142, 68, 173, 0.1);">
+                <div class="iter-header" style="background: #f4ecf8;"><span class="iter-title" style="color: #8e44ad;">📊 Матрица деградации DUT (Constant Load)</span></div>
+                <div class="iter-body">
+                    <div id="matrix-chart" style="width: 100%; height: 350px;"></div>
+                    <script>
+                        document.addEventListener("DOMContentLoaded", function() {
+                            var chartElem = document.getElementById('matrix-chart');
+                            if(chartElem) {
+                                echarts.init(chartElem).setOption({
+                                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                                    legend: { data: ['Throughput (Mbps)', 'Packet Drops'], bottom: 0 },
+                                    grid: { top: 30, left: 60, right: 60, bottom: 40 },
+                                    xAxis: { type: 'category', data: {{ matrix_x_iters | tojson }}, axisTick: { alignWithLabel: true }, axisLine: { lineStyle: { color: '#bdc3c7' } } },
+                                    yAxis: [
+                                        { type: 'value', name: 'Mbps', position: 'left', axisLabel: { color: '#8e44ad' }, splitLine: { lineStyle: { type: 'dashed', color: '#ecf0f1' } } },
+                                        { type: 'value', name: 'Drops', position: 'right', axisLabel: { color: '#e74c3c' }, splitLine: { show: false } }
+                                    ],
+                                    series: [
+                                        { name: 'Throughput (Mbps)', type: 'bar', barMaxWidth: 50, itemStyle: { color: '#8e44ad', borderRadius: [4, 4, 0, 0] }, data: {{ matrix_y_bps | tojson }} },
+                                        { name: 'Packet Drops', type: 'line', yAxisIndex: 1, smooth: true, symbolSize: 8, itemStyle: { color: '#e74c3c' }, lineStyle: { width: 3 }, data: {{ matrix_y_drops | tojson }} }
+                                    ]
+                                });
+                            }
+                        });
+                    </script>
+                </div>
+            </div>
+        {% endif %}
+        <!-- КОНЕЦ БЛОКА СЕРТИФИКАТОВ JINJA2 -->
         
         {{ chart_html | safe }}
 
@@ -154,7 +225,7 @@
                     </div>
                     <div style="display:flex; gap:10px;">
                         {% for link in a.links %}
-                        <a href="{{ link.path }}" class="btn {{ link.style }}" target="_blank">{{ link.name }}</a>
+                        <a href="{{ link.link or link.path }}" class="btn {{ link.style | default('btn') }}" target="_blank">{{ link.name }}</a>
                         {% endfor %}
                         {% if a.tool == 'TREX' %}
                         <a href="stats_{{ a.log | replace('.log', '.json') }}" class="btn btn-console" target="_blank" style="background: #f39c12; color: #fff; border-color: #e67e22;">JSON Stats</a>
@@ -164,8 +235,8 @@
                     {% if a.chart_type == 'flows' %}
                     <div style="margin-top: 15px; border: 1px solid #e0e0e0; background: #ffffff; padding: 15px; border-radius: 4px;">
                         <div style="display: flex; gap: 20px; font-family: monospace; margin-bottom: 5px; font-size: 13px; color: #2c3e50;">
-                            <div>PEAK ACTIVE FLOWS: <strong style="color: #2980b9;">{{ a.max_flows }}</strong></div>
-                            <div>TOTAL DROPS: <strong style="color: #e74c3c;">{{ a.total_drops }}</strong></div>
+                            <div>PEAK ACTIVE FLOWS: <strong style="color: #2980b9;">{{ "{:,.0f}".format(a.max_flows) }}</strong></div>
+                            <div>TOTAL DROPS: <strong style="color: #e74c3c;">{{ "{:,.0f}".format(a.total_drops) }}</strong></div>
                         </div>
                         <div id="chart-{{ iteration.id }}-{{ a.chart_id }}" style="width: 100%; height: 350px;"></div>
                         <script>
@@ -197,7 +268,7 @@
                         <div style="display: flex; gap: 20px; font-family: monospace; margin-bottom: 5px; font-size: 13px; color: #2c3e50;">
                             <div>AVG LATENCY: <strong>{{ a.lat_avg }} ms</strong></div>
                             <div>JITTER: <strong>{{ a.jitter }} µs</strong></div>
-                            <div>TOTAL DROPS: <strong style="color: #e74c3c;">{{ a.total_drops }}</strong></div>
+                            <div>TOTAL DROPS: <strong style="color: #e74c3c;">{{ "{:,.0f}".format(a.total_drops) }}</strong></div>
                         </div>
                         <div id="chart-{{ iteration.id }}-{{ a.chart_id }}" style="width: 100%; height: 280px;"></div>
                         <script>
@@ -236,5 +307,14 @@
         </div>
     </div>
 </div>
+    <script>
+        window.addEventListener('resize', function() {
+            if (typeof echarts === 'undefined') return;
+            document.querySelectorAll('[id$="-chart"], [id^="chart-"]').forEach(function(el) {
+                var inst = echarts.getInstanceByDom(el);
+                if (inst) inst.resize();
+            });
+        });
+    </script>
 </body>
 </html>

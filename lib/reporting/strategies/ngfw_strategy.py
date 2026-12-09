@@ -324,7 +324,7 @@ class NGFWReportStrategy(BaseReportStrategy):
                     ev['err_display'] = f"Drops: {drops} ({format_pct(drop_pct)}%)" 
                 
                 if drop_pct >= current_fatal_limit:
-                    ev['status_txt'], ev['status_cls'] = "DoS", "status-fail" if is_pps_test else ("FAIL", "status-fail")
+                    ev['status_txt'], ev['status_cls'] = ("DoS", "status-fail") if is_pps_test else ("FAIL", "status-fail")
                     ev['err_style'] = "color:#e74c3c; font-weight:bold;"
                     ev['hc_icon'] = '<span title="Data Plane Overwhelmed" style="color:#e74c3c; font-weight:bold;">💀 DP Fatal</span>'
                     
@@ -373,7 +373,7 @@ class NGFWReportStrategy(BaseReportStrategy):
 
         peak_val, soak_total_duration, soak_total_drops, soak_avg_bps, soak_total_flows = 0, 0, 0, 0, 0
         overview_rows, artifacts_data = [], []
-        best_pass_idx, best_pass_actor_idx, max_load_found = -1, -1, -1
+        best_pass_row, max_load_found = None, -1
         
         trend_x_target, trend_y_main, trend_y_drops = [], [], []
         matrix_x_iters, matrix_y_bps, matrix_y_drops = [], [], []
@@ -382,7 +382,10 @@ class NGFWReportStrategy(BaseReportStrategy):
         max_pass_val, max_tx_pps, max_pass_bps, max_pass_mult = 0, 0, 0, "N/A"
 
         for i, it in enumerate(data.get('iterations', [])):
-            duration = int(it.get('duration', 60))
+            try:
+                duration = int(float(it.get('duration', 60)))
+            except (ValueError, TypeError):
+                duration = 0
             soak_total_duration += duration
             iter_actors = []
             
@@ -396,25 +399,20 @@ class NGFWReportStrategy(BaseReportStrategy):
             for j, a in enumerate(it.get('actors', [])):
                 st = a.get('stats', {})
                 ev = a.get('eval', {})
+                status_txt = ev.get('status_txt', '').upper()
                 
-                if is_rs_test and a['tool'] == 'TREX':
-                    if 'baseline' not in a['profile'].lower():
+                # RS: агрессор — TRex, фон (baseline) может быть и JMeter
+                if is_rs_test:
+                    if a['tool'] == 'TREX' and 'baseline' not in a['profile'].lower():
                         stress_actor, stress_actor_st = a, st
-                    elif ev.get('status_txt') in ['FAIL', 'DEGRADED', 'FATAL']:
+                    elif 'baseline' in a['profile'].lower() and status_txt in ['FAIL', 'DEGRADED', 'FATAL']:
                         baseline_survived = False
-
-                if ev.get('status_txt') in ['PASS', 'SECURED', 'LIMIT FOUND', 'NOT REACHED']:
-                    try: current_load = float(a.get('mult') or a.get('load') or 0)
-                    except (ValueError, TypeError): current_load = 0
-                    if current_load > max_load_found:
-                        max_load_found = current_load
-                        best_pass_idx, best_pass_actor_idx = i, j
 
                 if a['tool'] == 'TREX':
                     if is_rs_test: val = st.get('max_tx_bps_raw', 0)
                     elif is_cps_test:
                         try: val = float(a.get('mult', 0)) * 1000
-                        except ValueError: val = 0
+                        except (ValueError, TypeError): val = 0
                     elif is_cc_test: val = ev.get('real_max_cc', 0) or (max(st.get('time_series', {}).get('active_flows', [])) if st.get('time_series', {}).get('active_flows', []) else 0)
                     elif is_stl_test: val = st.get('pps', 0)
                     else: val = st.get('max_tx_bps_raw', 0)
@@ -424,8 +422,47 @@ class NGFWReportStrategy(BaseReportStrategy):
                     soak_total_drops += st.get('astf_drops', 0)
                     soak_avg_bps = st.get('max_tx_bps_raw', 0)
                     soak_total_flows += st.get('tx_pkts', 0)
+
+                    # Данные для графика Stepper (Knee Curve)
+                    if behavior == 'stepper' and not is_stl_test and not is_soak_test:
+                        mult_str = str(a.get('mult', ''))
+                        mult = float(mult_str) if mult_str.replace('.', '', 1).isdigit() else 0
+                        if is_cps_test or is_cc_test:
+                            target_load = int(mult * 1000)
+                            trend_x_target.append(f"{target_load} {'CPS' if is_cps_test else 'CC'}")
+                        else:
+                            target_load = mult
+                            trend_x_target.append(f"Mult {target_load}x")
+
+                        drops = st.get('astf_drops', 0)
+                        trend_y_drops.append(drops)
+                        if is_cps_test:
+                            trend_y_main.append(round(max(0, st.get('tx_pkts', 0) - drops) / duration) if duration > 0 else 0)
+                        elif is_cc_test:
+                            trend_y_main.append(max(0, target_load - drops))
+                        else:
+                            trend_y_main.append(round(st.get('max_tx_bps_raw', 0) / 1e6, 2))
+
+                    # Данные для Certificate of Performance
+                    if not is_soak_test and status_txt in ['PASS', 'SECURED', 'LIMIT FOUND', 'NOT REACHED']:
+                        if is_stl_test:
+                            tx_pkts = st.get('tx_pkts', 0)
+                            v = (tx_pkts / duration) if duration > 0 else 0
+                        elif is_cps_test or is_cc_test:
+                            try: v = float(a.get('mult', 0)) * 1000
+                            except (ValueError, TypeError): v = 0
+                        else:
+                            v = st.get('max_tx_bps_raw', 0)
+
+                        if is_cc_test and ev.get('real_max_cc', 0) > 0:
+                            v = ev.get('real_max_cc', 0)
+
+                        if v >= max_pass_val:
+                            max_pass_val = v
+                            max_pass_mult = str(a.get('mult', '?'))
+                            max_tx_pps = v if is_stl_test else st.get('pps', 0)
+                            max_pass_bps = st.get('max_tx_bps_raw', 0)
                 
-                status_txt = ev.get('status_txt', '').upper()
                 row_class = ''
                 if status_txt == 'LIMIT FOUND': row_class = 'row-warning'
                 elif status_txt in ['FAIL', 'DOS', 'DEGRADED', 'BYPASSED']: row_class = 'row-fail'
@@ -445,7 +482,7 @@ class NGFWReportStrategy(BaseReportStrategy):
                         chart_type, chart_x, chart_y1 = 'latency', st['chart_data']['x_usec'], st['chart_data']['y_count']
                         lat_avg, jitter, total_drops = st.get('latency_avg', 0), st.get('jitter', 0), st.get('astf_drops', 0)
 
-                iter_actors.append({
+                actor_row = {
                     'display_name': ev.get('display_name', ''), 'start_time': a.get('start', it.get('start', '')),
                     'duration': duration, 'load_config': ev.get('load_config', ''), 'rps_display': ev.get('rps_display', ''),
                     'response_time': rt_display, 'err_style': ev.get('err_style', ''), 'err_display': ev.get('err_display', ''),
@@ -454,11 +491,23 @@ class NGFWReportStrategy(BaseReportStrategy):
                     'links': a.get('artifacts', []), 'chart_type': chart_type, 'chart_x': chart_x, 'chart_y1': chart_y1,
                     'chart_y2': chart_y2, 'max_flows': max_flows, 'total_drops': total_drops, 'lat_avg': lat_avg,
                     'jitter': jitter, 'chart_id': a['log'].replace('.log', '')
-                })
+                }
+
+                # Поиск лучшего PASS напрямую по ссылке на строку (не ломается при >1 акторе в итерации)
+                if status_txt in ['PASS', 'SECURED', 'LIMIT FOUND', 'NOT REACHED']:
+                    try: current_load = float(a.get('mult') or a.get('load') or 0)
+                    except (ValueError, TypeError): current_load = 0
+                    if current_load > max_load_found:
+                        max_load_found = current_load
+                        best_pass_row = actor_row
+
+                iter_actors.append(actor_row)
+
             artifacts_data.append({'id': it['id'], 'actors': iter_actors})
             overview_rows.extend(iter_actors)
 
-        if best_pass_idx >= 0 and best_pass_actor_idx >= 0: overview_rows[best_pass_idx]['row_class'] = 'row-pass'
+        if best_pass_row is not None and best_pass_row['status_txt'] != 'LIMIT FOUND':
+            best_pass_row['row_class'] = 'row-pass'
 
         if is_rs_test: peak_str = f"{peak_val/1e9:.2f} Gbps" if peak_val >= 1e9 else f"{peak_val/1e6:.2f} Mbps" if peak_val >= 1e6 else f"{peak_val/1e3:.2f} Kbps" if peak_val >= 1e3 else "0 bps"
         elif is_cps_test: peak_str = f"{peak_val:,.0f} CPS".replace(',', ' ')
@@ -579,9 +628,13 @@ class NGFWReportStrategy(BaseReportStrategy):
             elif is_cc_test: ndr_title, ndr_primary, ndr_secondary = "Max Concurrent Connections", f"{max_pass_val:,.0f} CC".replace(',', ' '), f"{max_pass_bps/1e6:.2f} Mbps | {max_tx_pps/1e3:.2f} Kpps"
             else: ndr_title, ndr_primary, ndr_secondary = "Validated Non-Drop Rate (NDR)", f"{max_pass_val/1e9:.2f} Gbps" if max_pass_val >= 1e9 else f"{max_pass_val/1e6:.2f} Mbps" if max_pass_val >= 1e6 else "0 bps", f"{max_tx_pps/1e6:.2f} Mpps" if max_tx_pps >= 1e6 else f"{max_tx_pps/1e3:.2f} Kpps" if max_tx_pps >= 1e3 else "0 pps"
 
-        max_y_idx = trend_y_main.index(max(trend_y_main)) if trend_y_main else 0
-        knee_x = trend_x_target[max_y_idx] if trend_y_main else ""
-        peak_val_str = f"{max(trend_y_main):,.0f}".replace(',', ' ') if is_cps_test or is_cc_test else f"{max(trend_y_main)}" if trend_y_main else ""
+        if trend_y_main:
+            max_y_idx = trend_y_main.index(max(trend_y_main))
+            knee_x = trend_x_target[max_y_idx]
+            peak_val_str = f"{max(trend_y_main):,.0f}".replace(',', ' ') if (is_cps_test or is_cc_test) else f"{max(trend_y_main)}"
+        else:
+            knee_x = ""
+            peak_val_str = ""
 
         template_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'templates')
         env = Environment(loader=FileSystemLoader(template_dir))

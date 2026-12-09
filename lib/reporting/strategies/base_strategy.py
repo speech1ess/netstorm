@@ -2,8 +2,10 @@
 import os
 import re
 import abc
+import json
 import shutil
-from datetime import datetime
+from datetime import datetime, timedelta
+from jinja2 import Environment, FileSystemLoader
 from shared import SharedConfig
 from pmi_logger import Log
 
@@ -187,6 +189,157 @@ class BaseReportStrategy(abc.ABC):
     # ─────────────────────────────────────────────────────────────
     # УТИЛИТЫ (Доступны всем наследникам)
     # ─────────────────────────────────────────────────────────────
+    def _get_jinja_env(self):
+        template_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'templates')
+        return Environment(loader=FileSystemLoader(template_dir))
+
+    def _load_session_meta(self):
+        """
+        Ленивая загрузка session_meta.json с безопасным фоллбэком на дефолты.
+        Пороги (thresholds) мёрджатся поверх дефолтов, а не затирают их целиком.
+        """
+        if hasattr(self, 'session_meta'):
+            return self.session_meta
+
+        default_thresholds = {
+            'warn': 0.05,
+            'fatal': 0.1,
+            'pdr_stateless': 1.0,
+            'pdr_stress': 5.0,
+            'pdr_stateful': 0.01,
+            'ddos_baseline_warn': 0.1,
+            'ddos_baseline_fail': 5.0,
+            'ddos_attack_blocked': 98.0,
+            'ddos_attack_partial': 10.0,
+            'ddos_trex_leak': 2.0,
+        }
+
+        self.session_meta = {
+            "description": "",
+            "dut_label": "Unknown DUT",
+            "dut_type": "Unknown",
+            "thresholds": dict(default_thresholds)
+        }
+
+        meta_path = os.path.join(self.logs_root, self.session_id, 'session_meta.json')
+        if os.path.exists(meta_path):
+            try:
+                with open(meta_path, 'r', encoding='utf-8') as f:
+                    loaded_meta = json.load(f)
+                loaded_thresholds = loaded_meta.pop('thresholds', None)
+                self.session_meta.update(loaded_meta)
+                if isinstance(loaded_thresholds, dict):
+                    self.session_meta['thresholds'].update(loaded_thresholds)
+            except Exception as e:
+                Log.error(f"[{self.__class__.__name__}] Failed to parse session_meta.json: {e}")
+
+        return self.session_meta
+
+    def _count_midnight_crossings(self, initial_time):
+        """Подсчитывает реальные переходы через полночь (23:xx -> 00:xx) в pmi_session.log."""
+        days_added = 0
+        last_t = initial_time or "00:00:00"
+        if hasattr(self, 'session_log_path') and os.path.exists(self.session_log_path):
+            try:
+                with open(self.session_log_path, 'r', encoding='utf-8', errors='ignore') as f:
+                    for line in f:
+                        if len(line) > 8 and line[2] == ':' and line[5] == ':':
+                            curr_t = line[:8]
+                            if curr_t < last_t and last_t.startswith('23') and curr_t.startswith('00'):
+                                days_added += 1
+                            last_t = curr_t
+            except Exception:
+                pass
+        return days_added
+
+    def _calculate_total_duration(self, data):
+        """Вычисляет честную длительность сессии с учётом переходов через полночь."""
+        try:
+            start_dt = datetime.strptime(self.session_id, "%Y%m%d_%H%M%S")
+            days_added = self._count_midnight_crossings(start_dt.strftime("%H:%M:%S"))
+            end_time = datetime.strptime(data['end'], "%H:%M:%S").time()
+            end_dt = datetime.combine(start_dt.date() + timedelta(days=days_added), end_time)
+            delta = end_dt - start_dt
+            if delta.total_seconds() < 0:
+                return "~"
+            hours, remainder = divmod(delta.total_seconds(), 3600)
+            minutes, seconds = divmod(remainder, 60)
+            if hours > 0:
+                return f"{int(hours)}h {int(minutes)}m {int(seconds)}s"
+            elif minutes > 0:
+                return f"{int(minutes)}m {int(seconds)}s"
+            else:
+                return f"{int(seconds)}s"
+        except Exception:
+            return "~"
+
+    def _build_telemetry_charts_html(self, data):
+        """
+        Пытается построить интерактивные графики VictoriaMetrics и Zabbix для окна сессии.
+        Если данных нет (например, ранние тесты без телеметрии) или API недоступен —
+        тихо возвращает пустую строку.
+        """
+        start_str = data.get('start')
+        end_str = data.get('end')
+        if not start_str or not end_str or start_str == '?' or end_str == '?':
+            return ""
+
+        try:
+            from reporting.chart_builder import ChartDataBuilder
+            monitor_node = getattr(self, 'config', {}).get('nodes', {}).get('monitor', {})
+            vm_ip = monitor_node.get('net', {}).get('ip', '10.207.129.23')
+            vm_port = monitor_node.get('services', {}).get('victoria_api', {}).get('port', 8428)
+            vm_url = f"http://{vm_ip}:{vm_port}"
+            zb_url = "http://10.207.87.13/"
+            zb_token = "ba77f0cfabc7f48fc51d354dce3f763a281673a8293f57a9c39ab5a88bcc9c79"
+            zb_tag = "ActiveDUT"
+
+            session_date = self.session_id.split('_')[0]
+            start_dt = datetime.strptime(f"{session_date} {start_str}", "%Y%m%d %H:%M:%S")
+            start_ts = int(start_dt.timestamp()) - 30
+            days_added = self._count_midnight_crossings(start_str)
+            end_dt = datetime.strptime(f"{session_date} {end_str}", "%Y%m%d %H:%M:%S") + timedelta(days=days_added)
+            end_ts = int(end_dt.timestamp()) + 30
+
+            builder = ChartDataBuilder(vm_url=vm_url, zabbix_url=zb_url, zabbix_token=zb_token)
+            tp_data = builder.build_throughput_chart(self.session_id, start_ts, end_ts)
+            fs_data = builder.build_flow_state_chart(self.session_id, start_ts, end_ts)
+            zb_data = builder.build_target_health_chart(zb_tag, "system.cpu.util", "system.ram.util", start_ts, end_ts)
+
+            chart_html = []
+            if tp_data.get("time") or fs_data.get("time"):
+                chart_html.append('<div class="iter-card" style="border-top: 4px solid #2980b9;"><div class="iter-header" style="background: #ebf5fb;"><span class="iter-title" style="color: #2980b9;">📊 Traffic & State Dynamics (VictoriaMetrics)</span></div><div class="iter-body" style="display: flex; gap: 20px; flex-wrap: wrap; padding: 20px;">')
+                if tp_data.get("time"):
+                    chart_html.append('<div style="flex: 1; min-width: 450px; background: #fff; padding: 15px; border: 1px solid #eee; border-radius: 8px;"><h4 style="text-align: center; color: #34495e; margin: 0 0 10px 0; font-size: 14px;">L2 Throughput Profile</h4><div id="vm-throughput-chart" style="width: 100%; height: 320px;"></div></div>')
+                if fs_data.get("time"):
+                    chart_html.append('<div style="flex: 1; min-width: 450px; background: #fff; padding: 15px; border: 1px solid #eee; border-radius: 8px;"><h4 style="text-align: center; color: #34495e; margin: 0 0 10px 0; font-size: 14px;">TCP Flow State Machine</h4><div id="vm-flow-chart" style="width: 100%; height: 320px;"></div></div>')
+                chart_html.append("</div></div>")
+
+            zb_series, zb_legend = [], []
+            if zb_data.get("time"):
+                colors_cpu, colors_ram = ['#e74c3c', '#e67e22', '#f1c40f'], ['#9b59b6', '#3498db', '#2ecc71']
+                for idx, (hostname, metrics) in enumerate(zb_data["hosts"].items()):
+                    zb_legend.extend([f'{hostname} CPU', f'{hostname} RAM'])
+                    zb_series.append({"name": f'{hostname} CPU', "type": "line", "showSymbol": False, "itemStyle": {"color": colors_cpu[idx % len(colors_cpu)]}, "data": metrics["cpu"]})
+                    zb_series.append({"name": f'{hostname} RAM', "type": "line", "yAxisIndex": 1, "showSymbol": False, "lineStyle": {"type": "dashed"}, "itemStyle": {"color": colors_ram[idx % len(colors_ram)]}, "data": metrics["ram"]})
+                chart_html.append(f'<div class="iter-card" style="border-top: 4px solid #8e44ad; margin-top: 30px;"><div class="iter-header" style="background: #f4ecf7;"><span class="iter-title" style="color: #8e44ad;">🏥 Infrastructure Health (Zabbix: {zb_tag})</span></div><div class="iter-body" style="padding: 20px;"><div id="zb-health-chart" style="width: 100%; height: 320px;"></div></div></div>')
+
+            if not chart_html:
+                return ""
+
+            chart_html.append('<script>document.addEventListener("DOMContentLoaded", function() {')
+            if tp_data.get("time"):
+                chart_html.append(f"var tpElem = document.getElementById('vm-throughput-chart'); if(tpElem) {{ echarts.init(tpElem).setOption({{ tooltip: {{ trigger: 'axis', axisPointer: {{ type: 'cross' }} }}, legend: {{ data: ['TX (Gbps)', 'RX (Gbps)'], bottom: 5 }}, grid: {{ top: 40, left: 50, right: 20, bottom: 60 }}, xAxis: {{ type: 'category', data: {json.dumps(tp_data['time'])}, axisLabel: {{ formatter: function (v) {{ let d = new Date(parseInt(v)); return d.getHours().toString().padStart(2,'0') + ':' + d.getMinutes().toString().padStart(2,'0'); }} }} }}, yAxis: {{ type: 'value', name: 'Gbps', nameGap: 15 }}, series: [ {{ name: 'TX (Gbps)', type: 'line', showSymbol: false, itemStyle: {{color: '#2ecc71'}}, areaStyle: {{opacity: 0.1}}, data: {json.dumps(tp_data['tx'])} }}, {{ name: 'RX (Gbps)', type: 'line', showSymbol: false, itemStyle: {{color: '#27ae60'}}, data: {json.dumps(tp_data['rx'])} }} ] }}); }}")
+            if fs_data.get("time"):
+                chart_html.append(f"var fsElem = document.getElementById('vm-flow-chart'); if(fsElem) {{ echarts.init(fsElem).setOption({{ tooltip: {{ trigger: 'axis', axisPointer: {{ type: 'cross' }} }}, legend: {{ data: ['Active Flows', 'CPS'], bottom: 5 }}, grid: {{ top: 40, left: 75, right: 75, bottom: 60 }}, xAxis: {{ type: 'category', data: {json.dumps(fs_data['time'])}, axisLabel: {{ formatter: function (v) {{ let d = new Date(parseInt(v)); return d.getHours().toString().padStart(2,'0') + ':' + d.getMinutes().toString().padStart(2,'0'); }} }} }}, yAxis: [ {{ type: 'value', name: 'Flows', nameGap: 15, position: 'left', alignTicks: true, axisLine: {{show: true, lineStyle: {{color: '#3498db'}}}} }}, {{ type: 'value', name: 'CPS', nameGap: 15, position: 'right', alignTicks: true, splitLine: {{show: false}}, axisLine: {{show: true, lineStyle: {{color: '#e67e22'}}}} }} ], series: [ {{ name: 'Active Flows', type: 'line', showSymbol: false, itemStyle: {{color: '#3498db'}}, data: {json.dumps(fs_data['active_flows'])} }}, {{ name: 'CPS', type: 'line', yAxisIndex: 1, showSymbol: false, itemStyle: {{color: '#e67e22'}}, data: {json.dumps(fs_data['cps'])} }} ] }}); }}")
+            if zb_data.get("time"):
+                chart_html.append(f"var zbElem = document.getElementById('zb-health-chart'); if(zbElem) {{ echarts.init(zbElem).setOption({{ tooltip: {{ trigger: 'axis', axisPointer: {{ type: 'cross' }} }}, legend: {{ data: {json.dumps(zb_legend)}, bottom: 5 }}, grid: {{ top: 40, left: 50, right: 50, bottom: 60 }}, xAxis: {{ type: 'category', data: {json.dumps(zb_data['time'])}, axisLabel: {{ formatter: function (v) {{ let d = new Date(parseInt(v)); return d.getHours().toString().padStart(2,'0') + ':' + d.getMinutes().toString().padStart(2,'0'); }} }} }}, yAxis: [ {{ type: 'value', name: 'CPU %', nameGap: 15, position: 'left', max: 100, axisLine: {{show: true, lineStyle: {{color: '#e74c3c'}}}} }}, {{ type: 'value', name: 'RAM %', nameGap: 15, position: 'right', max: 100, splitLine: {{show: false}}, axisLine: {{show: true, lineStyle: {{color: '#9b59b6'}}}} }} ], series: {json.dumps(zb_series)} }}); }}")
+            chart_html.append("});</script>")
+            return "".join(chart_html)
+        except Exception as e:
+            Log.warning(f"[{self.__class__.__name__}] Telemetry charts skipped: {e}")
+            return ""
+            
     def _read_and_clean_session_log(self, log_path):
         if not os.path.exists(log_path): return "Log file not found."
         ansi_escape = re.compile(r'\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])')

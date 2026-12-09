@@ -33,34 +33,29 @@ def rescue_unknown_scenario(info, res_path, log_path, master_log_name):
 
     try:
         with open(session_log, 'r', encoding='utf-8', errors='ignore') as lf:
-            # Читаем только начало лога (первые 150 строк), где обычно пишет оркестратор
+            # Читаем только начало лога (первые 150 строк)
             content = "".join(lf.readlines()[:150])
             
-            # Паттерн 1: ORCHESTRATOR START: Название [КОД] (мусор)
-            log_m1 = re.search(r'ORCHESTRATOR START:\s*([^\(\n\[]+)\s+\[([A-Z0-9_]+)\]', content)
+            # Убиваем "===" чтобы они не ломали поиск
+            content_clean = content.replace('===', '')
+            
+            # Паттерн 1: Название [КОД]
+            # Берем всё до первой '[' как название, и всё внутри '[]' как код (включая a-z!)
+            log_m1 = re.search(r'ORCHESTRATOR START:\s*([^\[\n]+)\s+\[([a-zA-Z0-9_]+)\]', content_clean)
             if log_m1:
-                s_name = log_m1.group(1).replace('===', '').strip()
+                s_name = log_m1.group(1).strip()
                 s_code = log_m1.group(2).strip()
                 info['scenario_code'] = f"[{s_code}]"
                 info['scenario_name'] = f"{s_name} <span class='text-muted'>[{s_code}]</span>"
                 info['scenario_clean'] = s_name
                 return info
 
-            # Паттерн 2: ORCHESTRATOR START: [КОД] Название (мусор)
-            log_m2 = re.search(r'ORCHESTRATOR START:\s*\[([A-Z0-9_]+)\]\s+([^\(\n]+)', content)
+            # Паттерн 2: [КОД] Название
+            # Берем код из '[]', а название от скобки до первой открывающейся круглой '(' (игнорируя параметры)
+            log_m2 = re.search(r'ORCHESTRATOR START:\s*\[([a-zA-Z0-9_]+)\]\s+([^\(\n]+)', content_clean)
             if log_m2:
                 s_code = log_m2.group(1).strip()
-                s_name = log_m2.group(2).replace('===', '').strip()
-                info['scenario_code'] = f"[{s_code}]"
-                info['scenario_name'] = f"{s_name} <span class='text-muted'>[{s_code}]</span>"
-                info['scenario_clean'] = s_name
-                return info
-                
-            # Паттерн 3: Самый старый формат Single Baseline Run [B0_Baseline_Single] (5m, 400 RPS) ===
-            log_m3 = re.search(r'ORCHESTRATOR START:\s*(.+?)\s+\[([A-Z0-9_]+)\]\s*\(', content)
-            if log_m3:
-                s_name = log_m3.group(1).replace('===', '').strip()
-                s_code = log_m3.group(2).strip()
+                s_name = log_m2.group(2).strip()
                 info['scenario_code'] = f"[{s_code}]"
                 info['scenario_name'] = f"{s_name} <span class='text-muted'>[{s_code}]</span>"
                 info['scenario_clean'] = s_name
