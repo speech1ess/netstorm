@@ -1,0 +1,25 @@
+---
+- name: Ensure /var/lib/grafana/dashboards directory exists
+  file:
+    path: /var/lib/grafana/dashboards
+    state: directory
+    owner: grafana
+    group: grafana
+    mode: "0755"
+
+- name: Deploy Grafana dashboard JSON files
+  copy:
+    src: grafana/dashboards/
+    dest: /var/lib/grafana/dashboards/
+    owner: grafana
+    group: grafana
+    mode: "0644"
+
+- name: Deploy Grafana dashboard provisioning config
+  template:
+    src: grafana-dashboards.yaml.j2
+    dest: /etc/grafana/provisioning/dashboards/netstorm.yaml
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: restart grafana-server

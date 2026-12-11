@@ -1,0 +1,75 @@
+---
+- name: Validate requested stand_mode
+  assert:
+    that:
+      - stand_mode in stand_profiles
+    fail_msg: "Unknown stand_mode '{{ stand_mode }}'. Valid: {{ stand_profiles.keys() | list }}"
+
+- name: Load active stand profile
+  set_fact:
+    profile: "{{ stand_profiles[stand_mode] }}"
+
+- name: Render /etc/nginx-interface.conf
+  template:
+    src: nginx-interface.conf.j2
+    dest: /etc/nginx-interface.conf
+    mode: "0644"
+
+- name: Detach L7 physical ports for pure TRex mode (4p_pure)
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+  loop:
+    - attacker-expose.service
+    - node_exporter-attack.service
+    - jmeter-netns.service
+    - attach-interface@webserver.service
+  when: not profile.l7_enabled
+
+- name: Ensure webserver namespace and report/metrics exporters stay active
+  systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: yes
+  loop:
+    - netns@webserver.service
+    - nginx-expose.service
+    - nginx-prometheus-exporter.service
+    - node_exporter-victim.service
+
+- name: Ensure L7 interfaces and JMeter services are active when l7_enabled
+  systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: yes
+  loop:
+    - attach-interface@webserver.service
+    - jmeter-netns.service
+    - node_exporter-attack.service
+    - attacker-expose.service
+  when: profile.l7_enabled
+
+- name: Render hugepages-allocate.service
+  template:
+    src: hugepages-allocate.service.j2
+    dest: /etc/systemd/system/hugepages-allocate.service
+    mode: "0644"
+  notify: reload trex stack
+
+- name: Render TRex config ({{ trex_cfg_path }})
+  template:
+    src: trex_cfg.yaml.j2
+    dest: "{{ trex_cfg_path }}"
+    mode: "0644"
+  notify: reload trex stack
+
+- name: Render TRex systemd units (ASTF & STL)
+  template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - trex-2-astf.service
+    - trex-2.service
+  notify: reload trex stack

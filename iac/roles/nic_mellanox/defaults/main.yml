@@ -1,0 +1,6 @@
+---
+expected_ofed_version: "MLNX_OFED_LINUX-24.10-3.2.5.0"
+expected_cx5_fw: "16.35.4506"
+# Для 300-400G позже можно переключить на force_relax(1) с холодным ребутом
+expected_pci_wr_ordering: "per_mkey(0)"
+nic_apply_mlxconfig: false

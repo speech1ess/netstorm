@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Managed by Ansible (NetStorm IaC)
+set -euo pipefail
+
+REMOTE="{{ backup_remote_user }}@{{ backup_remote_host }}"
+REMOTE_DIR="{{ backup_remote_dir }}"
+SSH_OPTS="-i {{ backup_ssh_key }} -o BatchMode=yes -o ConnectTimeout=10"
+
+echo "[*] Checking SSH connectivity to ${REMOTE}..."
+ssh ${SSH_OPTS} "${REMOTE}" "mkdir -p '${REMOTE_DIR}/files' '${REMOTE_DIR}/jtl_zst' '${REMOTE_DIR}/victoriametrics'"
+
+{% for src in backup_sources %}
+if [ -e "{{ src }}" ]; then
+    echo "[*] Syncing {{ src }} (excluding raw .jtl)..."
+    rsync -az --delete --relative --exclude='*.jtl' -e "ssh ${SSH_OPTS}" \
+        "{{ src }}" "${REMOTE}:${REMOTE_DIR}/files/"
+fi
+{% endfor %}
+
+{% if backup_archive_jtl %}
+echo "[*] Archiving new .jtl files with zstd (level {{ backup_zstd_level }}, threads {{ backup_zstd_threads }})..."
+EXISTING_LIST=$(mktemp)
+trap 'rm -f "${EXISTING_LIST}"' EXIT
+ssh ${SSH_OPTS} "${REMOTE}" "cd '${REMOTE_DIR}/jtl_zst' && find . -type f -name '*.jtl.zst' | sed 's|^\./||'" > "${EXISTING_LIST}"
+
+while IFS= read -r -d '' rel_path; do
+    rel_path="${rel_path#./}"
+    target_rel="${rel_path}.zst"
+    grep -Fxq "${target_rel}" "${EXISTING_LIST}" && continue
+    echo "    + ${rel_path}"
+    remote_parent=$(dirname "${REMOTE_DIR}/jtl_zst/${target_rel}")
+    zstd -T{{ backup_zstd_threads }} -{{ backup_zstd_level }} -c "/opt/pmi/results/${rel_path}" | \
+        ssh ${SSH_OPTS} "${REMOTE}" "mkdir -p '${remote_parent}' && cat > '${REMOTE_DIR}/jtl_zst/${target_rel}.tmp' && mv '${REMOTE_DIR}/jtl_zst/${target_rel}.tmp' '${REMOTE_DIR}/jtl_zst/${target_rel}'"
+done < <(cd /opt/pmi/results && find . -type f -name '*.jtl' -mmin +15 -print0)
+{% endif %}
+
+{% if backup_vm_enabled %}
+echo "[*] Syncing VictoriaMetrics snapshot..."
+SNAP=$(curl -fsS "{{ backup_vm_url }}/snapshot/create" | python3 -c "import sys,json; print(json.load(sys.stdin)['snapshot'])")
+cleanup_all() {
+    rm -f "${EXISTING_LIST:-}"
+    curl -fsS -d "snapshot=${SNAP}" "{{ backup_vm_url }}/snapshot/delete" >/dev/null 2>&1 || true
+}
+trap cleanup_all EXIT
+rsync -az --delete -e "ssh ${SSH_OPTS}" \
+    "{{ backup_vm_data_dir }}/snapshots/${SNAP}/" \
+    "${REMOTE}:${REMOTE_DIR}/victoriametrics/latest/"
+echo "[OK] VictoriaMetrics snapshot ${SNAP} synced."
+{% endif %}
+
+echo "[OK] NetStorm remote backup finished at $(date -Is)"

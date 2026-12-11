@@ -1,0 +1,29 @@
+---
+- name: Ensure base APT packages are installed
+  apt:
+    name: "{{ base_apt_packages }}"
+    state: present
+    update_cache: "{{ apt_update_cache }}"
+
+- name: Ensure /opt/jmeter symlink points to JMeter {{ jmeter_version }}
+  file:
+    src: "/opt/apache-jmeter-{{ jmeter_version }}"
+    dest: /opt/jmeter
+    state: link
+
+- name: Check required non-APT stack binaries
+  stat:
+    path: "{{ item }}"
+  loop: "{{ required_binaries }}"
+  register: bin_stats
+
+- name: Verify all required stack binaries are present
+  assert:
+    quiet: true
+    that:
+      - item.stat.exists
+    fail_msg: "Missing {{ item.item }} (put release tarball in /opt/pmi/iac/artifacts/ for fresh deploy)"
+    success_msg: "Present: {{ item.item }}"
+  loop: "{{ bin_stats.results }}"
+  loop_control:
+    label: "{{ item.item }}"

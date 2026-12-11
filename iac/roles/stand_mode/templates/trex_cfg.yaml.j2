@@ -1,0 +1,31 @@
+# Managed by Ansible (NetStorm IaC) | mode={{ stand_mode }}
+- port_limit: {{ profile.pairs | length * 2 }}
+  version: 2
+  prefix: trex1
+  zmq_pub_port: 4502
+  zmq_rpc_port: 4503
+  limit_memory: {{ profile.limit_memory }}
+  interfaces: [{% for p in profile.pairs %}"{{ p.if0 }}", "{{ p.if1 }}"{% if not loop.last %}, {% endif %}{% endfor %}]
+  port_mtu: 1500
+
+  port_info:
+{% for p in profile.pairs %}
+    - ip: {{ p.ip0 }}
+      default_gw: {{ p.gw0 }}
+    - ip: {{ p.ip1 }}
+      default_gw: {{ p.gw1 }}
+{% endfor %}
+
+  stack: linux_based
+  memory: {dp_flows: {{ profile.dp_flows }}}
+  bandwidth_gb: {{ profile.bandwidth_gb }}
+
+  c: {{ profile.c }}
+  platform:
+    master_thread_id: {{ profile.master_thread_id }}
+    latency_thread_id: {{ profile.latency_thread_id }}
+    dual_if:
+{% for p in profile.pairs %}
+      - socket: {{ p.socket }}
+        threads: [{{ p.threads | join(', ') }}]
+{% endfor %}

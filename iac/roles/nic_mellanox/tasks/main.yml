@@ -1,0 +1,69 @@
+---
+- name: Check MLNX_OFED version
+  command: ofed_info -s
+  register: ofed_check
+  changed_when: false
+  check_mode: no
+
+- name: Verify MLNX_OFED matches expected version
+  assert:
+    quiet: true
+    that:
+      - expected_ofed_version in ofed_check.stdout
+    fail_msg: "OFED mismatch: got '{{ ofed_check.stdout | trim }}', expected '{{ expected_ofed_version }}'"
+    success_msg: "OFED OK: {{ ofed_check.stdout | trim }}"
+
+- name: Check MFT management utilities exist
+  stat:
+    path: "{{ item }}"
+  loop:
+    - /usr/bin/mlxfwmanager
+    - /usr/bin/flint
+    - /usr/bin/mlxconfig
+  register: mft_stats
+
+- name: Verify MFT utilities are installed
+  assert:
+    quiet: true
+    that:
+      - item.stat.exists
+    fail_msg: "Missing MFT tool: {{ item.item }} (install MLNX_OFED / MFT package)"
+  loop: "{{ mft_stats.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Query ConnectX-5 firmware version on all 4 cards
+  shell: "flint -d {{ item.value.pci_p0 }} q | awk '/FW Version:/ {print $3}'"
+  loop: "{{ nics | dict2items }}"
+  loop_control:
+    label: "{{ item.key }} ({{ item.value.pci_p0 }})"
+  register: nic_fw_check
+  changed_when: false
+  check_mode: no
+
+- name: Verify all ConnectX-5 cards run expected FW ({{ expected_cx5_fw }})
+  assert:
+    quiet: true
+    that:
+      - item.stdout | trim == expected_cx5_fw
+    fail_msg: "{{ item.item.key }} ({{ item.item.value.pci_p0 }}): FW={{ item.stdout | trim }}, expected={{ expected_cx5_fw }}"
+    success_msg: "{{ item.item.key }} ({{ item.item.value.pci_p0 }}): FW OK ({{ item.stdout | trim }})"
+  loop: "{{ nic_fw_check.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+
+- name: Query PCI_WR_ORDERING on all 4 cards
+  shell: "mlxconfig -d {{ item.value.pci_p0 }} q | awk '/PCI_WR_ORDERING/ {print $2}'"
+  loop: "{{ nics | dict2items }}"
+  loop_control:
+    label: "{{ item.key }} ({{ item.value.pci_p0 }})"
+  register: nic_mlx_check
+  changed_when: false
+  check_mode: no
+
+- name: Report PCI_WR_ORDERING status per card
+  debug:
+    msg: "{{ item.item.key }} ({{ item.item.value.pci_p0 }}): PCI_WR_ORDERING={{ item.stdout | trim }} (target={{ expected_pci_wr_ordering }})"
+  loop: "{{ nic_mlx_check.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"

@@ -1,0 +1,10 @@
+---
+host_mgmt_ip: "10.207.129.23"
+vm_storage_path: "/var/lib/victoria-metrics/"
+vm_retention_period: "100y"
+vm_self_scrape_interval: "30s"
+vm_max_concurrent_inserts: 32
+vm_max_unique_timeseries: 900000
+# На апгрейде до 2P/4P сюда удобно добавить "-memory.allowedBytes=4GB"
+vm_extra_flags: ""
+node_exporter_systemd_include: "(trex-2|nginx|node_exporter|chrony|nginx-expose|nginx-prometheus-exporter|victoriametrics).service"

@@ -1,0 +1,17 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=Nginx Prometheus Exporter (Inside NS)
+After=nginx.service network.target
+
+[Service]
+Type=simple
+User=root
+ExecStartPre=/sbin/ip netns exec {{ l7_namespaces.webserver.ns }} ip link set lo up
+ExecStart=/sbin/ip netns exec {{ l7_namespaces.webserver.ns }} /usr/local/bin/nginx-prometheus-exporter \
+  -nginx.scrape-uri=http://127.0.0.1:80/stub_status \
+  -web.listen-address=:9113
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

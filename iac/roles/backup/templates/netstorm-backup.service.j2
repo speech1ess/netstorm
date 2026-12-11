@@ -1,0 +1,10 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=NetStorm Remote Compressed Backup
+After=network-online.target victoriametrics.service
+
+[Service]
+Type=oneshot
+Nice=15
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/netstorm-backup.sh

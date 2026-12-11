@@ -1,0 +1,19 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=VictoriaMetrics service
+After=network.target
+
+[Service]
+Type=simple
+User=victoriametrics
+Group=victoriametrics
+ExecStart=/opt/victoria-metrics-prod -storageDataPath={{ vm_storage_path }} -retentionPeriod={{ vm_retention_period }} -selfScrapeInterval={{ vm_self_scrape_interval }} -maxConcurrentInserts={{ vm_max_concurrent_inserts }} -search.maxUniqueTimeseries={{ vm_max_unique_timeseries }}{{ (' ' ~ vm_extra_flags) if vm_extra_flags else '' }}
+SyslogIdentifier=victoriametrics
+Restart=always
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

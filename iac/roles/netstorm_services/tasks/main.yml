@@ -1,0 +1,19 @@
+---
+- name: Deploy NetStorm orchestrator systemd units
+  template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - pmi-web.service
+    - pmi-scheduler.service
+  notify: reload systemd netstorm
+
+- name: Ensure NetStorm orchestrator services are enabled and running
+  systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: yes
+  loop:
+    - pmi-web.service
+    - pmi-scheduler.service

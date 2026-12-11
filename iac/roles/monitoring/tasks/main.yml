@@ -1,0 +1,67 @@
+---
+- name: Determine whether L7 namespaces are enabled in current stand_mode
+  set_fact:
+    mon_l7_enabled: "{{ stand_profiles[stand_mode].l7_enabled | default(true) }}"
+
+- name: Deploy /etc/process-exporter.yaml
+  copy:
+    src: process-exporter.yaml
+    dest: /etc/process-exporter.yaml
+    mode: "0644"
+  notify: restart process-exporter
+
+- name: Deploy /usr/local/bin/nginx-expose.sh
+  copy:
+    src: nginx-expose.sh
+    dest: /usr/local/bin/nginx-expose.sh
+    mode: "0755"
+  notify: restart nginx-expose
+
+- name: Deploy /usr/local/bin/attacker-expose.sh
+  template:
+    src: attacker-expose.sh.j2
+    dest: /usr/local/bin/attacker-expose.sh
+    mode: "0755"
+  notify: restart attacker-expose
+
+- name: Deploy monitoring systemd unit files
+  template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - victoriametrics.service
+    - vmagent.service
+    - node_exporter.service
+    - process-exporter.service
+    - node_exporter-victim.service
+    - node_exporter-attack.service
+    - nginx-prometheus-exporter.service
+  notify: reload systemd monitoring
+
+- name: Ensure core monitoring services are enabled and running
+  systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: yes
+  loop:
+    - victoriametrics.service
+    - vmagent.service
+    - node_exporter.service
+    - process-exporter.service
+    - node_exporter-victim.service
+    - nginx-prometheus-exporter.service
+    - nginx-expose.service
+
+- name: Ensure JMeter monitoring services are enabled when L7 mode is active
+  systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: yes
+  loop:
+    - node_exporter-attack.service
+    - attacker-expose.service
+  when: mon_l7_enabled | bool
+
+- name: Configure Grafana dashboards provisioning
+  import_tasks: grafana.yml

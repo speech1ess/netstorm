@@ -1,0 +1,40 @@
+---
+- name: Expand isolcpus, nohz_full and rcu_nocbs to both NUMA nodes in GRUB
+  replace:
+    path: /etc/default/grub
+    regexp: '(\b{{ item }}=)[^\s"]+'
+    replace: '\g<1>{{ grub_isolcpus }}'
+  loop:
+    - isolcpus
+    - nohz_full
+    - rcu_nocbs
+  notify: update grub
+
+- name: Deploy sysctl tuning (/etc/sysctl.d/99-netstorm-tuning.conf)
+  template:
+    src: 99-netstorm-tuning.conf.j2
+    dest: /etc/sysctl.d/99-netstorm-tuning.conf
+    mode: "0644"
+  notify: reload sysctl
+
+- name: Check if cpufreq-performance.service already exists
+  stat:
+    path: /etc/systemd/system/cpufreq-performance.service
+  register: cpufreq_unit_stat
+
+- name: Deploy cpufreq-performance.service
+  template:
+    src: cpufreq-performance.service.j2
+    dest: /etc/systemd/system/cpufreq-performance.service
+    mode: "0644"
+  notify:
+    - reload systemd os_tuning
+    - apply cpufreq performance
+
+- name: Ensure cpufreq-performance.service is enabled and started
+  systemd:
+    name: cpufreq-performance.service
+    enabled: yes
+    state: started
+    daemon_reload: yes
+  when: cpufreq_unit_stat.stat.exists or not ansible_check_mode

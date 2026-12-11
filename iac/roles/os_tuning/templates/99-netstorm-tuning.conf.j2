@@ -1,0 +1,6 @@
+# Managed by Ansible (NetStorm IaC)
+# Пороги ARP-кэша под пулы JMeter/TRex и защита от раннего свопинга
+net.ipv4.neigh.default.gc_thresh1 = 32768
+net.ipv4.neigh.default.gc_thresh2 = 49152
+net.ipv4.neigh.default.gc_thresh3 = 65536
+vm.swappiness = 1

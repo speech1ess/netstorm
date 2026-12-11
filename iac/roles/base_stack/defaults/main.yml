@@ -1,0 +1,33 @@
+---
+apt_update_cache: false
+jmeter_version: "5.6.3"
+
+base_apt_packages:
+  - chrony
+  - ethtool
+  - iproute2
+  - nginx
+  - pciutils
+  - socat
+  - zabbix-agent
+
+# Зафиксированные рабочие версии бинарников (справочник для ребилда с нуля)
+stack_versions:
+  trex: "v3.06"
+  jmeter: "5.6.3"
+  victoriametrics: "v1.127.0"
+  vmagent: "v1.97.1"
+  node_exporter: "1.10.2"
+  process_exporter: "0.7.10"
+  nginx_exporter: "1.5.1"
+
+required_binaries:
+  - /opt/trex/t-rex-64
+  - /opt/jmeter/bin/jmeter
+  - /opt/victoria-metrics-prod
+  - /usr/local/bin/vmagent
+  - /usr/local/bin/node_exporter
+  - /usr/local/bin/process-exporter
+  - /usr/local/bin/nginx-prometheus-exporter
+  - /usr/bin/java
+  - /usr/sbin/grafana-server

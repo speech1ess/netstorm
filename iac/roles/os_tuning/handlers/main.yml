@@ -1,0 +1,16 @@
+---
+- name: update grub
+  command: update-grub
+
+- name: reload sysctl
+  command: sysctl --system
+
+- name: reload systemd os_tuning
+  systemd:
+    daemon_reload: yes
+
+- name: apply cpufreq performance
+  systemd:
+    name: cpufreq-performance.service
+    state: restarted
+  when: cpufreq_unit_stat.stat.exists or not ansible_check_mode

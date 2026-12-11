@@ -1,0 +1,10 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=Schedule NetStorm Backup
+
+[Timer]
+OnCalendar={{ backup_schedule_oncalendar }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

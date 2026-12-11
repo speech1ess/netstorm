@@ -1,0 +1,11 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=Process Exporter
+After=network.target
+
+[Service]
+User=root
+ExecStart=/usr/local/bin/process-exporter -config.path /etc/process-exporter.yaml -web.listen-address :9256
+
+[Install]
+WantedBy=multi-user.target

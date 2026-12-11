@@ -1,0 +1,19 @@
+---
+- name: NetStorm Generator Infrastructure
+  hosts: generator
+  become: false
+  roles:
+    - role: base_stack
+      tags: [base_stack]
+    - role: nic_mellanox
+      tags: [nic_mellanox]
+    - role: os_tuning
+      tags: [os_tuning]
+    - role: stand_mode
+      tags: [stand_mode]
+    - role: monitoring
+      tags: [monitoring]
+    - role: netstorm_services
+      tags: [netstorm_services]
+    - role: backup
+      tags: [backup]

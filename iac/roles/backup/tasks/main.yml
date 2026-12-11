@@ -1,0 +1,37 @@
+---
+- name: Ensure rsync and zstd are installed
+  apt:
+    name:
+      - rsync
+      - zstd
+    state: present
+    update_cache: false
+
+- name: Deploy /usr/local/bin/netstorm-backup.sh
+  template:
+    src: netstorm-backup.sh.j2
+    dest: /usr/local/bin/netstorm-backup.sh
+    mode: "0750"
+
+- name: Check if netstorm-backup.timer already exists
+  stat:
+    path: /etc/systemd/system/netstorm-backup.timer
+  register: backup_timer_stat
+
+- name: Deploy backup systemd service and timer
+  template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - netstorm-backup.service
+    - netstorm-backup.timer
+  notify: reload systemd backup
+
+- name: Manage backup timer state
+  systemd:
+    name: netstorm-backup.timer
+    enabled: "{{ backup_timer_enabled | bool }}"
+    state: "{{ 'started' if (backup_timer_enabled | bool) else 'stopped' }}"
+    daemon_reload: yes
+  when: backup_timer_stat.stat.exists or not ansible_check_mode

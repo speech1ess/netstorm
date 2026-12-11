@@ -1,0 +1,15 @@
+# Managed by Ansible (NetStorm IaC)
+process_names:
+  - name: "{{.Comm}}"
+    cmdline:
+      - nginx
+  - name: "{{.Comm}}"
+    cmdline:
+      - python3
+  - name: "jmeter"
+    cmdline:
+      - java
+      - ApacheJMeter.jar
+  - name: "trex"
+    cmdline:
+      - _t-rex-64

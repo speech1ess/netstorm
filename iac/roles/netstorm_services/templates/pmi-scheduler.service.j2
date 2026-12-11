@@ -1,0 +1,17 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=NetStorm Load Testing Scheduler Daemon
+After=network.target pmi-web.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/pmi
+ExecStart=/usr/bin/python3 /opt/pmi/lib/scheduler/worker.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

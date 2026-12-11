@@ -1,0 +1,23 @@
+---
+backup_remote_user: "root"
+backup_remote_host: "10.207.87.13"
+backup_remote_dir: "/srv/netstorm-backup"
+backup_ssh_key: "/root/.ssh/id_ed25519_backup"
+
+# Включить после настройки SSH-ключа и каталога на удалённом хосте
+backup_timer_enabled: false
+backup_schedule_oncalendar: "Sun *-*-* 04:00:00"
+
+backup_sources:
+  - "/opt/pmi/results"
+  - "/opt/pmi/config"
+  - "/opt/pmi/iac"
+  - "/etc/nginx"
+
+backup_archive_jtl: true
+backup_zstd_level: 6
+backup_zstd_threads: 4
+
+backup_vm_enabled: true
+backup_vm_url: "http://127.0.0.1:8428"
+backup_vm_data_dir: "/var/lib/victoria-metrics"

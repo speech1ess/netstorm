@@ -1,0 +1,20 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=Node Exporter NGINX (Victim Webserver)
+After=nginx.service
+
+[Service]
+Type=simple
+User=root
+ExecStartPre=/sbin/ip netns exec {{ l7_namespaces.webserver.ns }} ip link set lo up
+ExecStart=/sbin/ip netns exec {{ l7_namespaces.webserver.ns }} /usr/local/bin/node_exporter \
+  --web.listen-address=":9101" \
+  --collector.disable-defaults \
+  --collector.netdev \
+  --collector.netstat \
+  --collector.loadavg
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

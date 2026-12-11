@@ -1,0 +1,6 @@
+# Managed by Ansible (NetStorm IaC)
+INTERFACE={{ l7_namespaces.webserver.iface }}
+ADDRESS={{ l7_namespaces.webserver.address }}
+ALIAS={{ l7_namespaces.webserver.alias | default('49.0.0.1/8') }}
+GATEWAY={{ l7_namespaces.webserver.gateway }}
+BROADCAST={{ l7_namespaces.webserver.broadcast }}

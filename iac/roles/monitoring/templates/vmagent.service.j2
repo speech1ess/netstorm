@@ -1,0 +1,17 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=vmagent (Metrics Scraper)
+After=network.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/local/bin/vmagent \
+  -promscrape.config=/etc/prometheus.yml \
+  -remoteWrite.url=http://127.0.0.1:8428/api/v1/write \
+  -loggerLevel=ERROR
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

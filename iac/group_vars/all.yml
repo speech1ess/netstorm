@@ -1,0 +1,93 @@
+---
+# Текущий целевой режим стенда: 1p_current | 2p_l7 | 3p_l7 | 4p_pure
+stand_mode: "1p_current"
+
+# Флаги TRex (вынесены в переменные, чтобы легко переключать при тестах без --software)
+trex_astf_extra_flags: "--software --tso-disable --lro-disable"
+trex_stl_extra_flags: "--tso-disable --lro-disable"
+trex_cfg_path: "/etc/trex_cfg_2.yaml"
+
+# Изоляция ядер в GRUB на оба сокета (0, 23, 24, 47 остаются под ОС, вебку и мониторинг)
+grub_isolcpus: "1-22,25-46"
+
+# Карта всех 4 ConnectX-5 Ex (по 2 карты на NUMA-ноду)
+nics:
+  card0_n0: { pci_p0: "0000:17:00.0", pci_p1: "0000:17:00.1", if_p0: "ens1f0np0",  if_p1: "ens1f1np1",  numa: 0 }
+  card1_n0: { pci_p0: "0000:31:00.0", pci_p1: "0000:31:00.1", if_p0: "ens5f0np0",  if_p1: "ens5f1np1",  numa: 0 }
+  card2_n1: { pci_p0: "0000:ca:00.0", pci_p1: "0000:ca:00.1", if_p0: "ens25f0np0", if_p1: "ens25f1np1", numa: 1 }
+  card3_n1: { pci_p0: "0000:e3:00.0", pci_p1: "0000:e3:00.1", if_p0: "ens29f0np0", if_p1: "ens29f1np1", numa: 1 }
+
+# Настройки L7-неймспейсов на card3_n1 (0000:e3:00)
+l7_namespaces:
+  webserver:
+    ns: "webserver"
+    iface: "ens29f0np0"
+    address: "10.0.40.1/29"
+    broadcast: "10.0.40.7"
+    gateway: "10.0.40.2"
+  jmeter:
+    ns: "vlan500-jmeter"
+    iface: "ens29f1np1"
+    address: "10.0.50.4/29"
+    gateway: "10.0.50.2"
+
+# Профили стенда (адреса портов TRex для пар 1..3 уточняются под транзитные VLAN свитча)
+stand_profiles:
+  1p_current:
+    l7_enabled: true
+    hugepages_node0_1g: 48
+    hugepages_node1_1g: 0
+    limit_memory: "49152,0"
+    dp_flows: 30000000
+    bandwidth_gb: 100
+    c: 20
+    master_thread_id: 1
+    latency_thread_id: 2
+    pairs:
+      - { socket: 0, if0: "0000:31:00.1", if1: "0000:31:00.0", ip0: "10.0.50.3", gw0: "10.0.50.2", ip1: "10.0.70.2", gw1: "10.0.70.1", threads: [3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22] }
+
+  2p_l7:
+    l7_enabled: true
+    hugepages_node0_1g: 40
+    hugepages_node1_1g: 40
+    limit_memory: "40960,40960"
+    dp_flows: 20000000
+    bandwidth_gb: 200
+    c: 20
+    master_thread_id: 1
+    latency_thread_id: 2
+    pairs:
+      # По одному порту с каждой свободной карты на сокет — отдельный ASIC на каждый 100G порт
+      - { socket: 0, if0: "0000:31:00.1", if1: "0000:31:00.0", ip0: "10.0.50.3", gw0: "10.0.50.2", ip1: "10.0.70.2", gw1: "10.0.70.1", threads: [3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22] }
+      - { socket: 1, if0: "0000:ca:00.1", if1: "0000:ca:00.0", ip0: "10.0.51.3", gw0: "10.0.51.2", ip1: "10.0.71.2", gw1: "10.0.71.1", threads: [25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44] }
+
+  3p_l7:
+    l7_enabled: true
+    hugepages_node0_1g: 44
+    hugepages_node1_1g: 36
+    limit_memory: "45056,36864"
+    dp_flows: 20000000
+    bandwidth_gb: 300
+    c: 10
+    master_thread_id: 1
+    latency_thread_id: 2
+    pairs:
+      - { socket: 0, if0: "0000:31:00.1", if1: "0000:31:00.0", ip0: "10.0.50.3", gw0: "10.0.50.2", ip1: "10.0.70.2", gw1: "10.0.70.1", threads: [3,4,5,6,7,8,9,10,11,12] }
+      - { socket: 0, if0: "0000:17:00.1", if1: "0000:17:00.0", ip0: "10.0.52.3", gw0: "10.0.52.2", ip1: "10.0.72.2", gw1: "10.0.72.1", threads: [13,14,15,16,17,18,19,20,21,22] }
+      - { socket: 1, if0: "0000:ca:00.1", if1: "0000:ca:00.0", ip0: "10.0.51.3", gw0: "10.0.51.2", ip1: "10.0.71.2", gw1: "10.0.71.1", threads: [25,26,27,28,29,30,31,32,33,34] }
+
+  4p_pure:
+    l7_enabled: false
+    hugepages_node0_1g: 44
+    hugepages_node1_1g: 44
+    limit_memory: "45056,45056"
+    dp_flows: 20000000
+    bandwidth_gb: 400
+    c: 10
+    master_thread_id: 1
+    latency_thread_id: 2
+    pairs:
+      - { socket: 0, if0: "0000:31:00.1", if1: "0000:31:00.0", ip0: "10.0.50.3", gw0: "10.0.50.2", ip1: "10.0.70.2", gw1: "10.0.70.1", threads: [3,4,5,6,7,8,9,10,11,12] }
+      - { socket: 0, if0: "0000:17:00.1", if1: "0000:17:00.0", ip0: "10.0.52.3", gw0: "10.0.52.2", ip1: "10.0.72.2", gw1: "10.0.72.1", threads: [13,14,15,16,17,18,19,20,21,22] }
+      - { socket: 1, if0: "0000:ca:00.1", if1: "0000:ca:00.0", ip0: "10.0.51.3", gw0: "10.0.51.2", ip1: "10.0.71.2", gw1: "10.0.71.1", threads: [25,26,27,28,29,30,31,32,33,34] }
+      - { socket: 1, if0: "0000:e3:00.1", if1: "0000:e3:00.0", ip0: "10.0.53.3", gw0: "10.0.53.2", ip1: "10.0.73.2", gw1: "10.0.73.1", threads: [35,36,37,38,39,40,41,42,43,44] }

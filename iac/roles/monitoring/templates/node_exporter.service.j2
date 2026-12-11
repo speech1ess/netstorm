@@ -1,0 +1,16 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=Node Exporter
+After=network.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/local/bin/node_exporter \
+  --collector.systemd \
+  --collector.systemd.unit-include="{{ node_exporter_systemd_include }}"
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

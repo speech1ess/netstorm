@@ -1,0 +1,12 @@
+#!/bin/bash
+# Managed by Ansible (NetStorm IaC)
+set -e
+
+NS="{{ l7_namespaces.jmeter.ns }}"
+HOST_IP="{{ host_mgmt_ip }}"
+
+socat TCP-LISTEN:9102,reuseaddr,fork,bind=127.0.0.1 EXEC:"ip netns exec $NS socat STDIO TCP\:127.0.0.1\:9102" &
+socat TCP-LISTEN:9270,reuseaddr,fork,bind=127.0.0.1 EXEC:"ip netns exec $NS socat STDIO TCP\:127.0.0.1\:9270" &
+ip netns exec $NS socat TCP-LISTEN:8428,reuseaddr,fork TCP:$HOST_IP:8428 &
+
+wait

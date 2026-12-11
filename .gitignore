@@ -53,3 +53,18 @@ payloads/*.bin
 results/**/content/
 results/**/sbadmin2-*/
 results/**/bower_components/
+# 9. Infrastructure as Code (Ansible)
+iac/snapshots/
+iac/artifacts/*
+!iac/artifacts/README.md
+!iac/artifacts/MANIFEST.sha256
+iac/.vault_pass*
+iac/**/*vault_pass*
+iac/**/*secret*.yml
+iac/**/*.key
+iac/**/*.pem
+iac/**/*.crt
+iac/**/*.retry
+
+# 10. Runtime DB (scheduler)
+data/

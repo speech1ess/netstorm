@@ -1,0 +1,13 @@
+# Managed by Ansible (NetStorm IaC) | mode={{ stand_mode }}
+[Unit]
+Description=TREX Service Instance 1 (ASTF)
+After=network.target hugepages-allocate.service
+
+[Service]
+StandardOutput=journal
+StandardError=journal
+WorkingDirectory=/opt/trex
+ExecStart=/opt/trex/t-rex-64 -i --astf {{ trex_astf_extra_flags }} --iom 0 --cfg {{ trex_cfg_path }} --no-scapy-server --no-watchdog
+
+[Install]
+WantedBy=multi-user.target

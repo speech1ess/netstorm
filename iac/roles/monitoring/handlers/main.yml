@@ -1,0 +1,25 @@
+---
+- name: reload systemd monitoring
+  systemd:
+    daemon_reload: yes
+
+- name: restart process-exporter
+  systemd:
+    name: process-exporter.service
+    state: restarted
+
+- name: restart nginx-expose
+  systemd:
+    name: nginx-expose.service
+    state: restarted
+
+- name: restart attacker-expose
+  systemd:
+    name: attacker-expose.service
+    state: restarted
+  when: mon_l7_enabled | bool
+
+- name: restart grafana-server
+  systemd:
+    name: grafana-server.service
+    state: restarted
