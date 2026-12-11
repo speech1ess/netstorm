@@ -28,8 +28,8 @@ program:
 #    label: "PT NGFW 2010 (v.1.10.2) [FW, AppID, GeoIP]"
 #    label: "PT NGFW 2050 (v.1.10.2) [FW, AppID, GeoIP]"
 #-----------Kaspersky Lab-----------
-    label: "Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]"
-#    label: "Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, IPS, GeoIP]"
+#    label: "Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, GeoIP]"
+    label: "Kaspersky NGFW KX-1000 (v.1.3.0.51) [FW, AppID, IPS, GeoIP]"
     type: "NGFW"
     mgmt_ip: "10.0.40.5"  # healthcheck
     datapath:
@@ -101,7 +101,9 @@ _templates:
     - { file: "elephant.pcap", cps: 30.00, port: 445 }                    # Тяжелые бэкапы, SMB, миграция ВМ
   # --- +20 CPS инъекция вредоноса для тестов IPS ---
   ips_payload: &Mix_Malware
-    - { file: "19900325.pcap", cps: 10.00, port: 8081 }
+#    - { file: "19900325.pcap", cps: 10.00, port: 8081 }
+# 19900325.pcap - Kaspersky NGFW детектирует только по портам 6892 или 6893
+    - { file: "19900325.pcap", cps: 10.00, port: 6892 }
     - { file: "19900959.pcap", cps: 10.00, port: 4445 }
 
 # ═══════════════════════════════════════════════════════════
@@ -554,26 +556,34 @@ scenarios:
     RS3_MW:
       label: "Macro-Burst TCP Storm [RS3_MW] (RAM & GC Stress)"
       prompt: "[INFO]: JMeter держит L7-фон. TRex накатывает 3 жесткие волны TCP-сессий (по 30 сек). Критерий: RAM не должна утекать после спада волн."
-      duration: 270 # Общее время: 60с (разгон) + 3 волны по 30с с паузами + 30с (охлаждение)
+      duration: 360 # Общее время: 60с (разгон) + 3 волны по 30с с паузами + 30с (охлаждение)
       actors:
         # --- Актор 1: Несгораемый L7-фон (JMeter) ---
         - <<: *JMeter_Base
-          duration: 270 
+          duration: 360
+          jprops:
+            RAMPUP_SEC: 30
         # --- Актор 2: Волна 1 (Старт на 60 сек) ---
         - <<: *TRex_ASTF
           profile: astf_tcp_cps 
           delay: 60    
-          duration: 30 
+          duration: 30
+          tunables:
+            rampup_sec: 0
         # --- Актор 3: Волна 2 (Старт на 130 сек) ---
         - <<: *TRex_ASTF
           profile: astf_tcp_cps 
-          delay: 70     # 👈 Изменили (60 + 70 = 130)
-          duration: 30 
+          delay: 90
+          duration: 30
+          tunables:
+            rampup_sec: 0
         # --- Актор 4: Волна 3 (Старт на 200 сек) ---
         - <<: *TRex_ASTF
           profile: astf_tcp_cps 
-          delay: 70     # 👈 Изменили (130 + 70 = 200)
-          duration: 30 
+          delay: 90
+          duration: 30
+          tunables:
+            rampup_sec: 0
       presets:
         wave_medium:
           label: "🌊 10k CPS Waves (Moderate State Table Stress)"
@@ -586,7 +596,7 @@ scenarios:
           label: "🌊 50k CPS Waves (Extreme Garbage Collector Stress)"
           overrides: 
             actors: 
-              baseline: { threads: 400, override_tput: 4000 }
+              baseline: { threads: 150, override_tput: 2000 }
               astf_tcp_cps: { overridemult: 50 }
     RS4_DOS:
       label: "L4 Volumetric Flood Attack [RS4_DOS] (QoS & CPU Resilience)"

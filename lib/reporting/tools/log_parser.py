@@ -24,7 +24,8 @@ def parse_trex_log(log_path, session_id, logs_root, out_dir):
     from reporting.analyzers.trex_analyzer import TRexRunAnalyzer
     
     stats = {
-        'max_tx_bps_raw': 0, 'max_tx_bw': "0 bps", 'pps': 0, 
+        'max_tx_bps_raw': 0, 'max_tx_bw': "0 bps", 'pps': 0,
+        'rx_pps': 0, 'rx_bps': 0,
         'tx_pkts': 0, 'astf_drops': 0, 'drop_pct': 0.0,
         'malware_tx': 0, 'malware_drops': 0,
         'chart_data': {"x_usec": [], "y_count": []},
@@ -53,23 +54,36 @@ def parse_trex_log(log_path, session_id, logs_root, out_dir):
         stats['max_tx_bps_raw'] = raw_bps 
         stats['max_tx_bw'] = f"{raw_bps / 1e9:.2f} Gbps" if raw_bps >= 1e9 else f"{raw_bps / 1e6:.2f} Mbps"
         
-        # 🟢 Ищем честный ПИКОВЫЙ PPS прямо в лог-файле TRex
+        # Ищем пиковые TX и RX прямо в лог-файле TRex (для RS нужен TX, для PFR — RX)
         true_peak_pps = 0.0
+        true_peak_rx_pps = 0.0
+        true_peak_rx_bps = 0.0
+        unit_mult = {'G': 1e9, 'M': 1e6, 'K': 1e3, '': 1.0}
+        stl_pattern = re.compile(
+            r'STL TRAFFIC\s*\|\s*'
+            r'TX:\s*(?P<tx_bw>[\d\.]+)(?P<tx_bw_u>[GMK]?)bps\s*\((?P<tx_p>[\d\.]+)(?P<tx_p_u>[MK]?)pps\)\s*\|\s*'
+            r'RX:\s*(?P<rx_bw>[\d\.]+)(?P<rx_bw_u>[GMK]?)bps\s*\((?P<rx_p>[\d\.]+)(?P<rx_p_u>[MK]?)pps\)'
+        )
         try:
             with open(log_path, 'r', encoding='utf-8', errors='ignore') as f:
                 for line in f:
-                    if 'STL TRAFFIC | TX:' in line:
-                        m = re.search(r'TX:.*?\((\d+\.\d+)([MK]pps)\)', line)
+                    if 'STL TRAFFIC' in line:
+                        m = stl_pattern.search(line)
                         if m:
-                            val = float(m.group(1))
-                            unit = m.group(2)
-                            if unit == 'Mpps': val *= 1_000_000
-                            elif unit == 'Kpps': val *= 1_000
-                            if val > true_peak_pps: true_peak_pps = val
+                            tx_p = float(m.group('tx_p')) * unit_mult[m.group('tx_p_u')]
+                            rx_p = float(m.group('rx_p')) * unit_mult[m.group('rx_p_u')]
+                            rx_b = float(m.group('rx_bw')) * unit_mult[m.group('rx_bw_u')]
+                            if tx_p > true_peak_pps:
+                                true_peak_pps = tx_p
+                            if rx_p > true_peak_rx_pps:
+                                true_peak_rx_pps = rx_p
+                                true_peak_rx_bps = rx_b
         except Exception:
             pass
 
         stats['pps'] = true_peak_pps if true_peak_pps > 0 else kpi.get('max_tx_pps', 0)
+        stats['rx_pps'] = true_peak_rx_pps
+        stats['rx_bps'] = true_peak_rx_bps
         
         if getattr(analyzer, 'is_astf', False):
             l2_drop_pct = kpi.get('l2_drop_pct', 0.0)

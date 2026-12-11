@@ -9,6 +9,7 @@
     <script src="/static/terminal.js"></script>
     <script src="/static/tab_configs.js"></script>
     <script src="/static/tab_diag.js"></script>
+    <script src="/static/tab_scheduler.js"></script>
     <script src="/static/app.js" defer></script>
 </head>
 <body class="p-6">
@@ -18,6 +19,7 @@
         
         <button onclick="switchTab('tests')" id="tab-tests" class="tab-btn opacity-100 text-white border-b-2 border-green-500 pb-1 transition text-[11px] uppercase tracking-wider font-bold">🎯 Сценарии</button>
         <button onclick="switchTab('profiles')" id="tab-profiles" class="tab-btn opacity-60 hover:opacity-100 hover:text-white pb-1 transition text-[11px] uppercase tracking-wider font-bold">🗂️ Профили</button>
+        <button onclick="switchTab('scheduler')" id="tab-scheduler" class="tab-btn opacity-60 hover:opacity-100 hover:text-white pb-1 transition text-[11px] uppercase tracking-wider font-bold">📅 Планировщик</button>
         <button onclick="switchTab('diag')" id="tab-diag" class="tab-btn opacity-60 hover:opacity-100 hover:text-white pb-1 transition text-[11px] uppercase tracking-wider font-bold">🛠 Диагностика</button>
         <button onclick="switchTab('configs')" id="tab-configs" class="tab-btn opacity-60 hover:opacity-100 hover:text-white pb-1 transition text-[11px] uppercase tracking-wider font-bold">⚙️ Конфигурация</button>
         <button onclick="switchTab('logs')" id="tab-logs" class="tab-btn opacity-60 hover:opacity-100 hover:text-white pb-1 transition text-[11px] uppercase tracking-wider font-bold">🗄️ Логи и Отчеты</button>
@@ -76,6 +78,7 @@
         </div>
 
         <div id="grid"></div>
+        {% include 'partials/tab_scheduler.html' %}
 
         <div id="configs-container" class="hidden transition-all pb-10">
             <div class="flex flex-col lg:flex-row gap-6">

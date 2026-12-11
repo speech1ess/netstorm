@@ -3,6 +3,7 @@ let globalMenu = [];
 let currentTab = 'tests';
 let pendingPayload = null;
 let isHandlingPause = false;
+let customModalCallback = null;
 
 // --- 2. API ВЫЗОВЫ (NETWORK) ---
 async function loadConfigSelector() {
@@ -92,11 +93,21 @@ function switchTab(tabId) {
     const grid = document.getElementById('grid');
     const configsContainer = document.getElementById('configs-container');
     const diagContainer = document.getElementById('diag-container');
+    const schedulerContainer = document.getElementById('scheduler-container');
 
     if (grid) grid.classList.add('hidden');
     if (configsContainer) configsContainer.classList.add('hidden');
     if (diagContainer) diagContainer.classList.add('hidden');
+    if (schedulerContainer) schedulerContainer.classList.add('hidden');
 
+    if (tabId === 'scheduler') {
+        if (schedulerContainer) {
+            schedulerContainer.classList.remove('hidden');
+            if (typeof SchedulerTab !== 'undefined') SchedulerTab.init();
+        }
+        return;
+    }
+    
     if (tabId === 'configs') {
         if (configsContainer) {
             configsContainer.classList.remove('hidden');
@@ -377,6 +388,41 @@ function processPayload(payload) {
     executeFinal(payload, null);
 }
 
+function openCustomModalForScheduler(payload, existingOverrides, onSave) {
+    processPayload(payload);
+    customModalCallback = onSave;
+
+    const submitBtn = document.querySelector('#custom-modal button[onclick="submitCustomModal()"]');
+    if (submitBtn) submitBtn.innerHTML = '💾 Применить';
+
+    const reportWrap = document.getElementById('mod-report')?.closest('div');
+    if (reportWrap) reportWrap.classList.add('hidden');
+
+    if (existingOverrides && pendingPayload?.custom_schema) {
+        const inputs = document.querySelectorAll('#dynamic-modal-fields input[data-actor]');
+        inputs.forEach(input => {
+            const aIdx = input.getAttribute('data-actor');
+            const fKey = input.getAttribute('data-key');
+            let val;
+            if (aIdx === 'global') {
+                val = existingOverrides[fKey];
+            } else if (aIdx === 'series') {
+                val = existingOverrides.series?.[fKey];
+            } else {
+                const schemaActor = pendingPayload.custom_schema.actors?.[aIdx];
+                const aKey = schemaActor?.profile || schemaActor?.tool || 'baseline';
+                const aCfg = existingOverrides.actors?.[aKey];
+                if (aCfg) {
+                    if (fKey.startsWith('tunable_')) val = aCfg.tunables?.[fKey.replace('tunable_', '')];
+                    else if (fKey === 'mult_start' || fKey === 'mult_step') val = aCfg.overridemult?.[fKey.replace('mult_', '')];
+                    else val = aCfg[fKey];
+                }
+            }
+            if (val !== undefined && val !== null) input.value = val;
+        });
+    }
+}
+
 // 🚀 ФУНКЦИЯ СБОРКИ (из кастомного модального окна)
 function submitCustomModal() {
     if (!pendingPayload || !pendingPayload.custom_schema) {
@@ -431,13 +477,19 @@ function submitCustomModal() {
         }
     });
 
-    closeCustomModal(); 
-    
+    const onSaveCallback = customModalCallback;
+    closeCustomModal();
+
     const jsonString = JSON.stringify(customOverrides).replace(/'/g, "'\\''");
-    
+
     let argsArr = [];
     argsArr.push(`--custom-payload '${jsonString}'`);
-    if (wantsReport) argsArr.push("--report");
+    if (wantsReport || onSaveCallback) argsArr.push("--report");
+
+    if (typeof onSaveCallback === 'function') {
+        onSaveCallback(customOverrides, argsArr.join(' '));
+        return;
+    }
 
     // Отправляем собранные лимиты на запуск. Вопросы про Malware задаст Python через паузу.
     executeFinal(payloadToRun, argsArr.join(' '));
@@ -446,6 +498,11 @@ function submitCustomModal() {
 function closeCustomModal() {
     document.getElementById('custom-modal').classList.add('hidden');
     pendingPayload = null;
+    customModalCallback = null;
+    const submitBtn = document.querySelector('#custom-modal button[onclick="submitCustomModal()"]');
+    if (submitBtn) submitBtn.innerHTML = '🚀 Запуск';
+    const reportWrap = document.getElementById('mod-report')?.closest('div');
+    if (reportWrap) reportWrap.classList.remove('hidden');
 }
 
 // ⌨️ ЛОВИМ НАЖАТИЕ ESCAPE ДЛЯ ЗАКРЫТИЯ МОДАЛКИ

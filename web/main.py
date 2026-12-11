@@ -8,6 +8,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from jinja2 import Environment, FileSystemLoader
 
 # 🟢 1. ДИНАМИЧЕСКИЕ ПУТИ (Убиваем хардкод /opt/pmi)
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__)) # Папка web/
@@ -51,6 +52,7 @@ logger.info("🟢 NetStorm API Server starting up...")
 from routers.status_router import router as status_api
 from routers.config_router import router as config_api
 from routers.exec_router import router as exec_api
+from routers.scheduler_router import router as scheduler_api
 
 # 🟢 4. ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ
 app = FastAPI(title="NetStorm Orchestrator")
@@ -63,18 +65,19 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(status_api)
 app.include_router(config_api)
 app.include_router(exec_api)
+app.include_router(scheduler_api)
+
+TEMPLATES_DIR = os.path.join(CURRENT_DIR, 'templates')
+jinja_env = Environment(loader=FileSystemLoader(TEMPLATES_DIR), auto_reload=True)
 
 @app.get("/", response_class=HTMLResponse)
 async def index():
     """
     Отдает главную страницу SPA (Single Page Application).
-    Читает index.html по динамическому пути.
+    Рендерит index.html через Jinja2 с поддержкой {% include 'partials/...' %}.
     """
-    template_path = os.path.join(CURRENT_DIR, 'templates', 'index.html')
-    
-    if os.path.exists(template_path):
-        with open(template_path, 'r', encoding='utf-8') as f:
-            return f.read()
-            
-    logger.error(f"Template not found at: {template_path}")
-    return f"<h1>Error: template index.html not found!</h1><p>Checked path: {template_path}</p>"
+    try:
+        return jinja_env.get_template("index.html").render()
+    except Exception as e:
+        logger.error(f"Failed to render index.html from {TEMPLATES_DIR}: {e}")
+        return f"<h1>Error: failed to render index.html!</h1><p>{e}</p>"

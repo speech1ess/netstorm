@@ -31,6 +31,7 @@ class NGFWReportStrategy(BaseReportStrategy):
 
         malware_logs = set()
         mult_map = {}
+        dur_map = {}
         jmeter_map = {}
         hc_map = {}         
         active_log = None   
@@ -42,23 +43,29 @@ class NGFWReportStrategy(BaseReportStrategy):
                     if '-JTARGET_RPS=' in line and '-Jrun_id=' in line:
                         m_rps = re.search(r'-JTARGET_RPS=(\d+)', line)
                         m_id = re.search(r'-Jrun_id=([^\s]+)', line)
+                        m_dur = re.search(r'-JDURATION_SEC=(\d+)', line)
                         if m_rps and m_id:
-                            jmeter_map[m_id.group(1) + '.log'] = m_rps.group(1)
+                            j_log = m_id.group(1) + '.log'
+                            jmeter_map[j_log] = m_rps.group(1)
+                            if m_dur:
+                                dur_map[j_log] = int(m_dur.group(1))
 
                     if 'TRex command generated:' in line:
-                        m_cmd = re.search(r'\.py\s+([\d\.]+)\s+\d+\s+([^\s{]+)', line)
+                        m_cmd = re.search(r'\.py\s+([\d\.]+)\s+(\d+)\s+([^\s{]+)', line)
                         if m_cmd:
                             mult_val = m_cmd.group(1)
-                            log_base = m_cmd.group(2) + '.log'
+                            dur_val = int(m_cmd.group(2))
+                            log_base = m_cmd.group(3) + '.log'
                             
                             active_log = log_base
                             mult_map[active_log] = mult_val
+                            dur_map[active_log] = dur_val
                             
                             try:
-                                json_str_match = re.search(r'(\{.*?\})$', line)
+                                json_str_match = re.search(r'(\{.*\})\s*$', line)
                                 if json_str_match:
                                     tunables_map[active_log] = json.loads(json_str_match.group(1))
-                            except:
+                            except Exception:
                                 pass
                             
                             hc_map[active_log] = '<span title="CP & DP OK">✅ Pass</span>'
@@ -90,6 +97,8 @@ class NGFWReportStrategy(BaseReportStrategy):
                     a['load'] = jmeter_map[a['log']]
                 a['hc_icon'] = hc_map.get(a['log'], '') 
                 a['global_label'] = data.get('label', '')
+                if a['log'] in dur_map:
+                    a['duration'] = dur_map[a['log']]
 
         return data
 
@@ -208,12 +217,15 @@ class NGFWReportStrategy(BaseReportStrategy):
             if error_pct >= curr_fatal:
                 ev['status_txt'], ev['status_cls'] = "FAIL", "status-fail"
                 ev['err_style'], ev['err_display'] = "color:#e74c3c; font-weight:bold;", f"{errors} err ({error_pct:.2f}%)"
+                ev['hc_icon'] = '<span title="Background SLA Breached" style="color:#e74c3c; font-weight:bold;">❌ Fail</span>'
             elif error_pct >= curr_warn:
                 ev['status_txt'], ev['status_cls'] = "DEGRADED", "status-warning"
                 ev['err_style'], ev['err_display'] = "color:#f39c12; font-weight:bold;", f"{errors} err ({error_pct:.2f}%)"
+                ev['hc_icon'] = '<span title="Background Degraded" style="color:#f39c12; font-weight:bold;">⚠️ Degraded</span>'
             else:
                 ev['status_txt'], ev['status_cls'] = "PASS", "status-pass"
                 ev['err_style'], ev['err_display'] = "color:#27ae60; font-weight:bold;", f"{errors} err ({error_pct:.2f}%)"
+                ev['hc_icon'] = '<span title="Background Service OK">✅ Pass</span>'
 
         elif actor['tool'] == 'TREX':
             mult = actor.get('mult', '?')
@@ -223,6 +235,13 @@ class NGFWReportStrategy(BaseReportStrategy):
             t_data = actor.get('tunables', {})
             if 'burst_size' in t_data:
                 ev['load_config'] = f"TREX: Burst {t_data.get('burst_size')} pkts, Gap {t_data.get('gap_usec')} µs"
+            elif 'pps_total' in t_data:
+                try:
+                    pps_tot = float(t_data['pps_total'])
+                    pps_lbl = f"{pps_tot/1e6:g} Mpps" if pps_tot >= 1e6 else f"{pps_tot/1e3:g} Kpps" if pps_tot >= 1e3 else f"{pps_tot:g} pps"
+                except (ValueError, TypeError):
+                    pps_lbl = str(t_data['pps_total'])
+                ev['load_config'] = f"TREX: {pps_lbl} (Wave)"
             else:
                 ev['load_config'] = f"TREX: {mult}x1000 {unit}"
             
@@ -231,12 +250,17 @@ class NGFWReportStrategy(BaseReportStrategy):
 
             tx_bw = stats.get('max_tx_bw', '0 bps')
             pps = stats.get('pps', 0)
+            rx_pps = stats.get('rx_pps', 0)
             drops = stats.get('astf_drops', 0)
             drop_pct = stats.get('drop_pct', 0.0)
             malware_drops = stats.get('malware_drops', 0)
             malware_tx = stats.get('malware_tx', 0)
             
-            if is_pps_test:
+            if is_pfr_test and rx_pps > 0:
+                rx_str = f"{rx_pps/1e6:.2f} Mpps" if rx_pps >= 1e6 else f"{rx_pps/1e3:.2f} Kpps"
+                tx_str = f"{pps/1e6:.2f} Mpps" if pps >= 1e6 else f"{pps/1e3:.2f} Kpps"
+                ev['rps_display'] = f"RX: {rx_str} (TX: {tx_str})"
+            elif is_pps_test:
                 pps_str = f"{pps/1e6:.2f} Mpps" if pps >= 1e6 else f"{pps/1e3:.2f} Kpps"
                 ev['rps_display'] = pps_str
             else:
@@ -358,11 +382,13 @@ class NGFWReportStrategy(BaseReportStrategy):
         is_dos_test = 'DOS' in str(base_title).upper() or 'FLOOD' in str(base_title).upper()
         is_stl_test = 'UDP_PPS' in str(base_title) or 'STL' in str(base_title) or is_dos_test
         is_soak_test = '[ST' in str(base_title) or 'Stability' in str(base_title)
-        is_cps_test = ('[SYN' in str(base_title) or '[RS' in str(base_title)) and not is_cc_test and not is_stl_test and not is_soak_test
-        is_pfr_test = 'PFR' in str(base_title) or 'PEAK FORWARDING RATE' in str(base_title).upper()
+        is_pfr_test = 'PFR' in str(base_title).upper() or 'PEAK FORWARDING RATE' in str(data.get('label', '')).upper()
         is_rs_test = '[RS' in str(base_title)
+        is_cps_test = '[SYN' in str(base_title) and not is_cc_test and not is_stl_test and not is_soak_test and not is_pfr_test
 
         if is_cc_test: primary_metric_label = "Max Concurrent Connections"
+        elif is_rs_test: primary_metric_label = "Peak Storm Load"
+        elif is_pfr_test: primary_metric_label = "Peak Forwarding Rate (RX)"
         elif is_cps_test: primary_metric_label = "Peak Connection Rate"
         elif is_stl_test: primary_metric_label = "Peak Forwarding Rate"
         elif is_soak_test: primary_metric_label = "Average Throughput"
@@ -404,12 +430,14 @@ class NGFWReportStrategy(BaseReportStrategy):
                 # RS: агрессор — TRex, фон (baseline) может быть и JMeter
                 if is_rs_test:
                     if a['tool'] == 'TREX' and 'baseline' not in a['profile'].lower():
-                        stress_actor, stress_actor_st = a, st
+                        if stress_actor is None or st.get('max_tx_bps_raw', 0) >= stress_actor_st.get('max_tx_bps_raw', 0):
+                            stress_actor, stress_actor_st = a, st
                     elif 'baseline' in a['profile'].lower() and status_txt in ['FAIL', 'DEGRADED', 'FATAL']:
                         baseline_survived = False
 
                 if a['tool'] == 'TREX':
                     if is_rs_test: val = st.get('max_tx_bps_raw', 0)
+                    elif is_pfr_test: val = st.get('rx_pps', 0) or st.get('pps', 0)
                     elif is_cps_test:
                         try: val = float(a.get('mult', 0)) * 1000
                         except (ValueError, TypeError): val = 0
@@ -444,8 +472,10 @@ class NGFWReportStrategy(BaseReportStrategy):
                             trend_y_main.append(round(st.get('max_tx_bps_raw', 0) / 1e6, 2))
 
                     # Данные для Certificate of Performance
-                    if not is_soak_test and status_txt in ['PASS', 'SECURED', 'LIMIT FOUND', 'NOT REACHED']:
-                        if is_stl_test:
+                    if not is_rs_test and not is_soak_test and status_txt in ['PASS', 'SECURED', 'LIMIT FOUND', 'NOT REACHED']:
+                        if is_pfr_test:
+                            v = st.get('rx_pps', 0) or st.get('pps', 0)
+                        elif is_stl_test:
                             tx_pkts = st.get('tx_pkts', 0)
                             v = (tx_pkts / duration) if duration > 0 else 0
                         elif is_cps_test or is_cc_test:
@@ -460,8 +490,8 @@ class NGFWReportStrategy(BaseReportStrategy):
                         if v >= max_pass_val:
                             max_pass_val = v
                             max_pass_mult = str(a.get('mult', '?'))
-                            max_tx_pps = v if is_stl_test else st.get('pps', 0)
-                            max_pass_bps = st.get('max_tx_bps_raw', 0)
+                            max_tx_pps = v if (is_pfr_test or is_stl_test) else st.get('pps', 0)
+                            max_pass_bps = (st.get('rx_bps', 0) or st.get('max_tx_bps_raw', 0)) if is_pfr_test else st.get('max_tx_bps_raw', 0)
                 
                 row_class = ''
                 if status_txt == 'LIMIT FOUND': row_class = 'row-warning'
@@ -484,7 +514,7 @@ class NGFWReportStrategy(BaseReportStrategy):
 
                 actor_row = {
                     'display_name': ev.get('display_name', ''), 'start_time': a.get('start', it.get('start', '')),
-                    'duration': duration, 'load_config': ev.get('load_config', ''), 'rps_display': ev.get('rps_display', ''),
+                    'duration': a.get('duration', duration), 'load_config': ev.get('load_config', ''), 'rps_display': ev.get('rps_display', ''),
                     'response_time': rt_display, 'err_style': ev.get('err_style', ''), 'err_display': ev.get('err_display', ''),
                     'status_cls': ev.get('status_cls', ''), 'status_txt': status_txt, 'hc_icon': ev.get('hc_icon', '-'),
                     'row_class': row_class, 'row_style': ev.get('row_style', ''), 'tool': a['tool'], 'log': a['log'],
@@ -510,11 +540,25 @@ class NGFWReportStrategy(BaseReportStrategy):
             best_pass_row['row_class'] = 'row-pass'
 
         if is_rs_test: peak_str = f"{peak_val/1e9:.2f} Gbps" if peak_val >= 1e9 else f"{peak_val/1e6:.2f} Mbps" if peak_val >= 1e6 else f"{peak_val/1e3:.2f} Kbps" if peak_val >= 1e3 else "0 bps"
+        elif is_pfr_test: peak_str = f"{peak_val/1e6:.2f} Mpps" if peak_val >= 1e6 else f"{peak_val/1e3:.2f} Kpps"
         elif is_cps_test: peak_str = f"{peak_val:,.0f} CPS".replace(',', ' ')
         elif is_cc_test: peak_str = f"{peak_val:,.0f} CC".replace(',', ' ')
         elif is_stl_test: peak_str = f"{peak_val/1e6:.2f} Mpps" if peak_val >= 1e6 else f"{peak_val/1e3:.2f} Kpps"
         else: peak_str = f"{peak_val/1e9:.2f} Gbps" if peak_val >= 1e9 else f"{peak_val/1e6:.2f} Mbps" if peak_val >= 1e6 else f"{peak_val/1e3:.2f} Kbps" if peak_val >= 1e3 else "0 bps"
-        peak_html = f'<span style="color: #333333; font-weight: 800;">{peak_str}</span>'
+        
+        if is_rs_test and stress_actor_st.get('pps', 0) > 0:
+            rs_pps = stress_actor_st['pps']
+            rs_pps_fmt = (
+                f"{rs_pps/1e6:.2f} Mpps" if rs_pps >= 1e6
+                else f"{rs_pps/1e3:.2f} Kpps" if rs_pps >= 1e3
+                else f"{rs_pps:.0f} pps"
+            )
+            peak_html = (
+                f'<span style="color: #333333; font-weight: 800;">{peak_str}</span> '
+                f'<span style="font-size: 0.65em; color: #7f8c8d; font-weight: 600; white-space: nowrap;">/ {rs_pps_fmt}</span>'
+            )
+        else:
+            peak_html = f'<span style="color: #333333; font-weight: 800;">{peak_str}</span>'
 
         target_health_html = ""
         try:
@@ -623,7 +667,11 @@ class NGFWReportStrategy(BaseReportStrategy):
 
         ndr_title, ndr_primary, ndr_secondary = "", "", ""
         if not is_rs_test and not is_soak_test and max_pass_val > 0:
-            if is_stl_test: ndr_title, ndr_primary, ndr_secondary = "Max Forwarding Rate (PPS)", f"{max_tx_pps/1e6:.2f} Mpps" if max_tx_pps >= 1e6 else f"{max_tx_pps/1e3:.2f} Kpps", f"{max_pass_bps/1e9:.2f} Gbps" if max_pass_bps >= 1e9 else f"{max_pass_bps/1e6:.2f} Mbps"
+            if is_pfr_test:
+                ndr_title = "Peak Forwarding Rate (RX)"
+                ndr_primary = f"{max_tx_pps/1e6:.2f} Mpps" if max_tx_pps >= 1e6 else f"{max_tx_pps/1e3:.2f} Kpps"
+                ndr_secondary = f"{max_pass_bps/1e9:.2f} Gbps" if max_pass_bps >= 1e9 else f"{max_pass_bps/1e6:.2f} Mbps"
+            elif is_stl_test: ndr_title, ndr_primary, ndr_secondary = "Max Forwarding Rate (PPS)", f"{max_tx_pps/1e6:.2f} Mpps" if max_tx_pps >= 1e6 else f"{max_tx_pps/1e3:.2f} Kpps", f"{max_pass_bps/1e9:.2f} Gbps" if max_pass_bps >= 1e9 else f"{max_pass_bps/1e6:.2f} Mbps"
             elif is_cps_test: ndr_title, ndr_primary, ndr_secondary = "Max Stable Connection Rate", f"{max_pass_val:,.0f} CPS".replace(',', ' '), f"{max_pass_bps/1e6:.2f} Mbps | {max_tx_pps/1e3:.2f} Kpps"
             elif is_cc_test: ndr_title, ndr_primary, ndr_secondary = "Max Concurrent Connections", f"{max_pass_val:,.0f} CC".replace(',', ' '), f"{max_pass_bps/1e6:.2f} Mbps | {max_tx_pps/1e3:.2f} Kpps"
             else: ndr_title, ndr_primary, ndr_secondary = "Validated Non-Drop Rate (NDR)", f"{max_pass_val/1e9:.2f} Gbps" if max_pass_val >= 1e9 else f"{max_pass_val/1e6:.2f} Mbps" if max_pass_val >= 1e6 else "0 bps", f"{max_tx_pps/1e6:.2f} Mpps" if max_tx_pps >= 1e6 else f"{max_tx_pps/1e3:.2f} Kpps" if max_tx_pps >= 1e3 else "0 pps"
@@ -680,7 +728,7 @@ class NGFWReportStrategy(BaseReportStrategy):
             rs_profile_name=rs_profile_name,
 
             max_pass_val=max_pass_val,
-            search_type="Smart-Stepper Search" if behavior == 'stepper' else "RFC 2544 / Binary Search",
+            search_type="Continuous Sweep (PFR)" if is_pfr_test else "Smart-Stepper Search" if behavior == 'stepper' else "RFC 2544 / Binary Search",
             ndr_title=ndr_title,
             ndr_primary=ndr_primary,
             ndr_secondary=ndr_secondary,

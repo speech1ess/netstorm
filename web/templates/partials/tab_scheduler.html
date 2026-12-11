@@ -1,0 +1,197 @@
+<!-- web/templates/partials/tab_scheduler.html -->
+<div id="scheduler-container" class="hidden transition-all pb-10">
+
+    <!-- 1. ВЕРХНЯЯ ПАНЕЛЬ УПРАВЛЕНИЯ (TOOLBAR) -->
+    <div class="mb-5 bg-[#0a0a0a] border border-zinc-800/80 rounded-lg p-3.5 shadow-md flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+            <span id="sched-engine-badge" class="text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded bg-green-900/20 text-green-400 border border-green-800 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span> ACTIVE
+            </span>
+            <button id="sched-engine-toggle" onclick="SchedulerTab.toggleEngine()" class="text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded border border-zinc-700 bg-[#151515] text-zinc-300 hover:border-amber-500 hover:text-amber-300 transition">
+                ⏸ Пауза очереди
+            </button>
+            <span id="sched-countdown" class="text-[11px] text-zinc-400 hidden sm:inline">⏱ Нет запланированных запусков</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center bg-[#151515] border border-zinc-700 rounded overflow-hidden">
+                <button onclick="SchedulerTab.shiftPeriod(-1)" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 transition text-xs" title="Назад">◀</button>
+                <button onclick="SchedulerTab.goToday()" class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-300 hover:text-green-400 border-x border-zinc-700 transition">Сегодня</button>
+                <button onclick="SchedulerTab.shiftPeriod(1)" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 transition text-xs" title="Вперёд">▶</button>
+            </div>
+
+            <span id="sched-period-label" class="text-white text-[12px] font-bold px-2 min-w-[165px] text-center">—</span>
+
+            <div class="flex items-center bg-[#151515] border border-zinc-700 rounded overflow-hidden text-[10px] font-bold uppercase">
+                <button id="sched-view-week" onclick="SchedulerTab.setView('week')" class="px-3 py-1.5 transition bg-green-900/40 text-green-400">Неделя</button>
+                <button id="sched-view-month" onclick="SchedulerTab.setView('month')" class="px-3 py-1.5 border-l border-zinc-700 transition text-zinc-400 hover:text-white">Месяц</button>
+            </div>
+
+            <button onclick="SchedulerTab.openNewForm()" class="px-3 py-1.5 rounded bg-green-900/30 border border-green-600 text-green-400 hover:bg-green-500 hover:text-black text-[10px] font-bold uppercase tracking-wider transition">
+                + Задача
+            </button>
+            <button id="sched-log-btn" onclick="SchedulerTab.toggleLogDrawer()" class="px-3 py-1.5 rounded border border-zinc-700 bg-[#151515] text-zinc-400 hover:text-white text-[10px] font-bold uppercase tracking-wider transition">
+                📜 Лог
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. ВЫДВИЖНАЯ ПАНЕЛЬ ЛОГА ШЕДУЛЕРА -->
+    <div id="sched-log-drawer" class="hidden mb-5 bg-black border border-zinc-700 rounded-lg p-4 shadow-[inset_0_0_20px_rgba(0,0,0,1)]">
+        <div class="flex justify-between items-center border-b border-zinc-800 pb-2 mb-2">
+            <span class="text-[10px] font-bold uppercase tracking-widest text-blue-400">📜 /opt/pmi/logs/scheduler.log</span>
+            <button onclick="SchedulerTab.toggleLogDrawer()" class="text-zinc-500 hover:text-white text-xs px-1">✕</button>
+        </div>
+        <pre id="sched-log-content" class="text-[11px] text-zinc-400 font-mono whitespace-pre-wrap max-h-44 overflow-y-auto"># Ожидание логов шедулера...</pre>
+    </div>
+
+    <!-- 3. ОСНОВНАЯ СЕТКА: КАЛЕНДАРЬ (2/3) + КОНСТРУКТОР / ИНСПЕКТОР (1/3) -->
+    <div class="flex flex-col xl:flex-row gap-6 items-start">
+
+        <!-- ЛЕВАЯ КОЛОНКА: КАЛЕНДАРЬ -->
+        <div class="w-full xl:w-2/3">
+            <div class="bg-[#0a0a0a] border border-zinc-800/80 rounded-lg shadow-md overflow-hidden">
+                <div id="sched-cal-grid"></div>
+                <div class="px-4 py-2 bg-[#0e0e0e] border-t border-zinc-800 flex flex-wrap items-center justify-between text-[10px] text-zinc-500 gap-2">
+                    <span>💡 Клик по ячейке — выбрать дату/время. Клик по блоку — открыть инспектор.</span>
+                    <div class="flex items-center gap-3">
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-400"></span> Pending</span>
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Running</span>
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-500"></span> Done</span>
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-500"></span> Failed</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ПРАВАЯ КОЛОНКА -->
+        <div class="w-full xl:w-1/3">
+
+            <!-- РЕЖИМ A: КОНСТРУКТОР / РЕДАКТОР ЗАДАЧИ -->
+            <div id="sched-editor-card" class="bg-[#0a0a0a] border border-zinc-800/80 rounded-lg p-5 shadow-md flex flex-col gap-4">
+                <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+                    <h3 class="text-white text-[13px] font-bold uppercase tracking-wider flex items-center gap-2">
+                        <span class="text-green-500">📅</span>
+                        <span id="sched-editor-title">Новая задача</span>
+                    </h3>
+                    <button id="sched-cancel-edit-btn" onclick="SchedulerTab.openNewForm()" class="hidden text-[10px] text-zinc-400 hover:text-white underline">Отмена</button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="sched-input-date" class="block text-[10px] text-zinc-500 uppercase tracking-widest mb-1">Дата старта</label>
+                        <input type="date" id="sched-input-date" onchange="SchedulerTab.onFormChanged()"
+                               class="w-full bg-[#151515] border border-zinc-700 text-green-400 font-bold rounded px-2.5 py-1.5 text-[11px] outline-none focus:border-green-500">
+                    </div>
+                    <div>
+                        <label for="sched-input-time" class="block text-[10px] text-zinc-500 uppercase tracking-widest mb-1">Время старта</label>
+                        <input type="time" id="sched-input-time" value="23:00" onchange="SchedulerTab.onFormChanged()"
+                               class="w-full bg-[#151515] border border-zinc-700 text-green-400 font-bold rounded px-2.5 py-1.5 text-[11px] outline-none focus:border-green-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="sched-input-program" class="block text-[10px] text-zinc-500 uppercase tracking-widest mb-1">Программа (YAML)</label>
+                    <div class="relative">
+                        <select id="sched-input-program" onchange="SchedulerTab.onProgramChanged(this.value)"
+                                class="w-full bg-[#151515] border border-zinc-700 text-green-400 font-bold rounded pl-3 pr-8 py-1.5 text-[11px] outline-none focus:border-green-500 appearance-none cursor-pointer">
+                            <option value="">Загрузка...</option>
+                        </select>
+                        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-green-500/50 text-[10px]">▼</div>
+                    </div>
+                    <div id="sched-program-mismatch" class="hidden mt-1.5 text-[10px] text-amber-400 bg-amber-950/20 border border-amber-900/50 rounded p-2 flex items-center justify-between gap-2">
+                        <span>Показаны тесты активного YAML.</span>
+                        <button onclick="SchedulerTab.syncProgramToMain()" class="underline font-bold whitespace-nowrap hover:text-white">Загрузить этот</button>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="sched-input-dut" class="block text-[10px] text-zinc-500 uppercase tracking-widest mb-1">
+                        DUT Label <span class="text-zinc-600 normal-case">(опционально)</span>
+                    </label>
+                    <input type="text" id="sched-input-dut" placeholder="По умолчанию из программы YAML"
+                           class="w-full bg-[#151515] border border-zinc-700 text-gray-200 rounded px-3 py-1.5 text-[11px] outline-none focus:border-green-500 placeholder-zinc-600">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 items-center">
+                    <div>
+                        <label for="sched-input-cooldown" class="block text-[10px] text-zinc-500 uppercase tracking-widest mb-1">Таймаут между тестами (с)</label>
+                        <input type="number" id="sched-input-cooldown" min="0" max="3600" value="60" onchange="SchedulerTab.onFormChanged()"
+                               class="w-full bg-[#151515] border border-zinc-700 text-green-400 font-bold rounded px-2.5 py-1.5 text-[11px] outline-none focus:border-green-500">
+                    </div>
+                    <label class="flex items-center gap-2 text-[10px] text-zinc-300 cursor-pointer mt-4 select-none">
+                        <input type="checkbox" id="sched-input-stop-fail" checked class="accent-green-500 cursor-pointer">
+                        Стоп при сбое шага
+                    </label>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="text-[10px] text-zinc-500 uppercase tracking-widest">
+                            Сценарии (<span id="sched-selected-count">0</span> выбрано)
+                        </label>
+                        <div class="flex gap-2 text-[10px]">
+                            <button onclick="SchedulerTab.selectAllTests()" class="text-green-500 hover:underline">Все</button>
+                            <button onclick="SchedulerTab.clearTests()" class="text-zinc-500 hover:text-red-400 hover:underline">Сбросить</button>
+                        </div>
+                    </div>
+                    <input type="text" id="sched-test-search" oninput="SchedulerTab.renderTestChecklist()" placeholder="🔍 Фильтр тестов..."
+                           class="w-full mb-2 bg-[#151515] border border-zinc-700 text-gray-300 rounded px-2.5 py-1 text-[11px] outline-none focus:border-zinc-500">
+                    <div id="sched-test-list" class="flex flex-col gap-1.5 max-h-[240px] overflow-y-auto pr-1"></div>
+                </div>
+
+                <div id="sched-order-preview" class="hidden text-[10px] text-zinc-400 bg-black/60 border border-zinc-800 rounded p-2"></div>
+
+                <div class="pt-3 border-t border-zinc-800 flex flex-col gap-2">
+                    <div class="flex justify-between text-[11px]">
+                        <span class="text-zinc-500">Расчётная длительность:</span>
+                        <span id="sched-est-duration" class="text-white font-bold">—</span>
+                    </div>
+                    <div id="sched-overlap-warn" class="hidden text-[10px] text-red-400 bg-red-950/30 border border-red-800/70 rounded p-2"></div>
+                    <button id="sched-save-btn" onclick="SchedulerTab.saveJob()"
+                            class="w-full py-2.5 rounded bg-green-900/30 border border-green-500 text-green-400 hover:bg-green-500 hover:text-black transition text-[11px] font-bold uppercase tracking-wider shadow-sm">
+                        💾 Сохранить в расписание
+                    </button>
+                </div>
+            </div>
+
+            <!-- РЕЖИМ B: ИНСПЕКТОР ВЫБРАННОЙ ЗАДАЧИ -->
+            <div id="sched-inspector-card" class="hidden bg-[#0a0a0a] border border-zinc-800/80 rounded-lg p-5 shadow-md flex flex-col gap-4">
+                <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+                    <div class="flex items-center gap-2">
+                        <span id="sched-insp-status" class="text-[10px] font-bold uppercase px-2 py-0.5 rounded border">PENDING</span>
+                        <span id="sched-insp-datetime" class="text-white text-[13px] font-bold">—</span>
+                    </div>
+                    <button onclick="SchedulerTab.openNewForm()" class="text-zinc-400 hover:text-white text-xs px-2 py-0.5 rounded border border-zinc-800" title="Закрыть инспектор">✕</button>
+                </div>
+
+                <div class="bg-[#0c0c0c] border border-zinc-800 rounded p-3 text-[11px] space-y-1.5">
+                    <div class="flex justify-between gap-2"><span class="text-zinc-500">Программа:</span><span id="sched-insp-program" class="text-green-400 font-bold truncate">—</span></div>
+                    <div class="flex justify-between gap-2"><span class="text-zinc-500">DUT Label:</span><span id="sched-insp-dut" class="text-zinc-200 truncate">—</span></div>
+                    <div class="flex justify-between gap-2"><span class="text-zinc-500">Длительность:</span><span id="sched-insp-dur" class="text-white font-bold">—</span></div>
+                    <div class="flex justify-between gap-2"><span class="text-zinc-500">Cooldown / Ошибки:</span><span id="sched-insp-policy" class="text-zinc-300">—</span></div>
+                </div>
+
+                <div>
+                    <div class="text-[10px] text-zinc-500 uppercase tracking-widest mb-2">
+                        Пакет тестов (<span id="sched-insp-steps-count">0</span>)
+                    </div>
+                    <div id="sched-insp-steps" class="flex flex-col gap-2 max-h-[300px] overflow-y-auto pr-1"></div>
+                </div>
+
+                <div class="pt-3 border-t border-zinc-800 grid grid-cols-2 gap-2">
+                    <button onclick="SchedulerTab.editSelectedJob()" class="py-2 rounded bg-blue-900/20 border border-blue-800 text-blue-400 hover:bg-blue-600 hover:text-white text-[10px] font-bold uppercase tracking-wider transition">
+                        ✏️ Изменить
+                    </button>
+                    <button onclick="SchedulerTab.duplicateSelectedJob()" class="py-2 rounded bg-zinc-900 border border-zinc-700 text-zinc-300 hover:border-green-500 hover:text-green-400 text-[10px] font-bold uppercase tracking-wider transition">
+                        📋 +1 день
+                    </button>
+                    <button onclick="SchedulerTab.deleteSelectedJob()" class="col-span-2 py-2 rounded bg-red-900/20 border border-red-900 text-red-400 hover:bg-red-600 hover:text-white text-[10px] font-bold uppercase tracking-wider transition">
+                        🗑️ Удалить задачу
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
