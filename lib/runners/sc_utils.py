@@ -152,8 +152,8 @@ def build_cmd(tool, profile, duration, mult, tput, threads, log_name_base, actor
             return cmd
     except Exception as e:
         import traceback
-        print(f"🚨 CRITICAL ERROR [sc_utils]: Функция build_cmd упала с ошибкой: {e}")
-        print(traceback.format_exc())
+        Log.error(f"🚨 CRITICAL ERROR [sc_utils]: Функция build_cmd упала с ошибкой: {e}")
+        Log.error(traceback.format_exc())
         return None
     return None
 

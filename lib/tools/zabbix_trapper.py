@@ -1,7 +1,7 @@
 import json
 import socket
 import struct
-import logging
+from pmi_logger import Log
 from threading import Thread
 
 class ZabbixTrapper:
@@ -11,7 +11,6 @@ class ZabbixTrapper:
         self.zabbix_ip = zabbix_ip
         self.zabbix_port = zabbix_port
         self.target_host = target_host
-        self.logger = logging.getLogger("ZabbixTrapper")
 
     def _send_sync(self, key: str, value: str):
         """Внутренний метод отправки пакета по протоколу Zabbix Sender"""
@@ -30,9 +29,9 @@ class ZabbixTrapper:
                 s.connect((self.zabbix_ip, self.zabbix_port))
                 s.sendall(packet)
                 
-            self.logger.info(f"✅ [Zabbix] Отправлен трап: {key} -> {value}")
+            Log.info(f"✅ [Zabbix] Отправлен трап: {key} -> {value}")
         except Exception as e:
-            self.logger.warning(f"⚠️ [Zabbix] Ошибка отправки трапа ({key}): {e}")
+            Log.warning(f"⚠️ [Zabbix] Ошибка отправки трапа ({key}): {e}")
 
     def notify(self, key: str, value: str):
         """Публичный метод. Запускает отправку в отдельном потоке (Fire & Forget)"""

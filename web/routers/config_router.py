@@ -1,4 +1,5 @@
 import importlib
+import logging
 import re
 import os
 from pydantic import BaseModel
@@ -14,6 +15,7 @@ from tools.target_manager import (
 )
 
 router = APIRouter(prefix="/api", tags=["Config & Menu"])
+logger = logging.getLogger("pmi_web")
 
 def strip_ansi(text):
     return re.compile(r'\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])').sub('', text)
@@ -47,7 +49,7 @@ def get_menu_nodes(items):
                 if children := get_menu_nodes(getattr(mod, func_name)() ):
                     nodes.append({"type": "folder", "label": label, "children": children})
             except Exception as e:
-                print(f"Generator error: {e}")
+                logger.error(f"Generator error: {e}")
                 
         elif item_type in ['python', 'command', 'exit']:
             # 🟢 ЧИСТАЯ ТАМОЖНЯ: добавили 'is_series' в белый список
