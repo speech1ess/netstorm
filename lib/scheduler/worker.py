@@ -383,6 +383,7 @@ class SchedulerWorker:
                     f"[Job {job_id}] Step #{idx + 1} DONE: {step['scen_id']} "
                     f"| session={session_id} | report={report_url or 'pending'}"
                 )
+                done_steps += 1
             else:
                 failed_steps += 1
                 self.db.update_step_status(
@@ -397,8 +398,16 @@ class SchedulerWorker:
                 if not self._sleep_cooldown(cooldown_sec, job_id):
                     aborted = True
 
-        if failed_steps > 0 or self.stop_event.is_set():
-            summary = f"{failed_steps} of {len(steps)} step(s) failed" if failed_steps else "Interrupted by shutdown"
+        if self.stop_event.is_set():
+            summary = f"Interrupted by shutdown ({done_steps}/{len(steps)} done)"
+            self.db.update_job_status(job_id, "CANCELLED", error_msg=summary)
+            log.warning(f"=== JOB CANCELLED [{job_id}]: {summary} ===")
+        elif failed_steps > 0 and done_steps > 0:
+            summary = f"Partial: {done_steps}/{len(steps)} done, {failed_steps} failed"
+            self.db.update_job_status(job_id, "PARTIAL", error_msg=summary)
+            log.warning(f"=== JOB PARTIAL [{job_id}]: {summary} ===")
+        elif failed_steps > 0:
+            summary = f"{failed_steps} of {len(steps)} step(s) failed"
             self.db.update_job_status(job_id, "FAILED", error_msg=summary)
             log.error(f"=== JOB FAILED [{job_id}]: {summary} ===")
         else:
@@ -416,7 +425,26 @@ class SchedulerWorker:
         while not self.stop_event.is_set():
             self._touch_heartbeat()
             try:
-                if self._is_stand_busy():
+                stand_busy = self._is_stand_busy()
+                self._touch_heartbeat(stand_busy=stand_busy)
+                active_window = self.db.get_active_window()
+
+                if active_window:
+                    end_short = active_window["active_end"][11:16]
+                    if active_window["policy"] == "skip":
+                        reason = f"Пропущено: сервисное окно «{active_window['title']}» (до {end_short})"
+                        skipped = self.db.skip_due_jobs(reason)
+                        if skipped:
+                            log.warning(f"Service window '{active_window['title']}' skipped job(s): {skipped}")
+                    else:
+                        reason = f"Отложено: сервисное окно «{active_window['title']}» (до {end_short})"
+                        deferred = self.db.defer_due_jobs(reason)
+                        now = time.monotonic()
+                        if deferred or (now - self._last_window_log >= 60.0):
+                            log.info(f"Service window active: '{active_window['title']}' until {active_window['active_end']} (policy=defer)")
+                            self._last_window_log = now
+                elif stand_busy:
+                    self.db.defer_due_jobs("Отложено: стенд занят активным тестом")
                     now = time.monotonic()
                     if now - self._last_busy_log >= 30.0:
                         log.info("Stand is busy (active scenario/driver detected). Waiting...")
@@ -424,7 +452,9 @@ class SchedulerWorker:
                 else:
                     job = self.db.claim_next_due_job()
                     if job:
+                        self._touch_heartbeat(force=True, stand_busy=True)
                         self.execute_job(job)
+                        self._touch_heartbeat(force=True, stand_busy=False)
                         continue
             except Exception as e:
                 log.exception(f"Unexpected error in scheduler loop: {e}")
