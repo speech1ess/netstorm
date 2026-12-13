@@ -33,33 +33,34 @@
             <button id="kill-btn" onclick="activateKillSwitch()" class="hidden text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded bg-red-900/80 text-white border border-red-500 hover:bg-red-500 transition shadow-[0_0_15px_rgba(239,68,68,0.5)] items-center gap-1 cursor-pointer">
                 🛑 KILL
             </button>
-            <div id="run-status" class="text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded bg-zinc-800 text-zinc-500 border border-zinc-700 hidden md:flex items-center gap-2 cursor-pointer" onclick="document.getElementById('terminal-container').classList.remove('hidden')">
+            <div id="run-status" class="text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded bg-zinc-800 text-zinc-500 border border-zinc-700 hidden md:flex items-center gap-2 cursor-pointer" onclick="document.getElementById('terminal-container').classList.toggle('hidden')">
                 <span class="w-2 h-2 rounded-full bg-zinc-500"></span> IDLE
             </div>
             <div id="st-line" class="text-[11px] text-green-400 bg-green-900/20 px-4 py-1.5 rounded border border-green-900/50 hidden md:block"></div>
         </div>
     </nav>
 
-    <div class="max-w-[1600px] mx-auto pb-20">
-        
+    <div class="max-w-[1600px] mx-auto pb-20">        
         <div id="action-bar" class="mb-6 px-1 transition-all">
-            <div class="flex flex-col sm:flex-row justify-between items-center bg-[#0a0a0a] border border-zinc-800/80 rounded-lg p-3 shadow-md gap-4">
-                <div class="flex items-center bg-[#151515] border border-zinc-700 rounded px-3 py-2 w-full sm:w-auto">
+            <div class="flex flex-col lg:flex-row justify-between items-stretch lg:items-center bg-[#0a0a0a] border border-zinc-800/80 rounded-lg p-3 shadow-md gap-3">
+                <div class="flex items-center bg-[#151515] border border-zinc-700 rounded px-3 py-2 w-full lg:w-auto shrink-0">
                     <span class="text-sm opacity-80 mr-2">⚙️</span>
                     <label for="pmi-select" class="text-zinc-500 text-[10px] font-bold tracking-widest mr-3 uppercase">SOURCE:</label>
-                    <div class="relative flex-grow sm:flex-grow-0">
-                        <select id="pmi-select" class="bg-transparent text-green-400 font-bold text-[12px] outline-none cursor-pointer appearance-none pr-6 w-full sm:min-w-[250px]" onchange="switchPMI(this.value)">
+                    <div class="relative flex-grow lg:flex-grow-0">
+                        <select id="pmi-select" class="bg-transparent text-green-400 font-bold text-[12px] outline-none cursor-pointer appearance-none pr-6 w-full lg:min-w-[240px]" onchange="switchPMI(this.value)">
                             <option value="">Loading configs...</option>
                         </select>
                         <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center text-green-500/50 text-[10px]">▼</div>
                     </div>
                 </div>
-                <button onclick="runAllScenarios()" class="w-full sm:w-auto bg-[#1a222c] text-gray-200 border border-blue-900/50 hover:border-green-500 hover:bg-green-900/20 hover:text-green-400 px-5 py-2.5 rounded transition duration-200 text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm">
-                    🚀 RUN ALL SCENARIOS
-                </button>
+                <div id="pmi-description" class="text-[12px] text-zinc-400 truncate flex-1 min-w-0 px-1" title=""></div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <span id="pmi-badge-dut" class="hidden text-[11px] font-semibold px-2.5 py-1.5 rounded bg-zinc-900 text-sky-300 border border-zinc-700/80 items-center gap-1.5" title="Целевое устройство (DUT) из активной ПМИ"></span>
+                    <span id="pmi-badge-counts" class="hidden text-[11px] font-semibold px-2.5 py-1.5 rounded bg-zinc-900 text-zinc-300 border border-zinc-700/80 items-center gap-1.5" title="Количество групп и сценариев в активной ПМИ"></span>
+                    <button id="pmi-badge-nextjob" type="button" onclick="switchTab('scheduler')" class="hidden text-[11px] font-semibold px-2.5 py-1.5 rounded bg-amber-900/20 text-amber-300 border border-amber-700/50 hover:bg-amber-900/40 transition items-center gap-1.5 cursor-pointer" title="Ближайшая запланированная задача для этой ПМИ"></button>
+                </div>
             </div>
         </div>
-
         <div id="terminal-container" class="hidden mb-8 bg-[#050505] border border-zinc-700 rounded-lg font-mono text-[11px] text-green-400 h-64 overflow-y-auto shadow-[inset_0_0_20px_rgba(0,0,0,1)] relative">
             <div class="sticky top-0 z-10 bg-[#050505]/95 border-b border-zinc-800 p-2 px-4 flex justify-between items-center backdrop-blur-sm">
                 <div class="text-zinc-500 text-[10px] uppercase tracking-widest font-bold">Live Execution Log</div>
@@ -76,7 +77,6 @@
                 <div id="term-content" class="whitespace-pre-wrap leading-relaxed inline"></div><span class="cursor-blink bg-green-500 w-2 h-3 inline-block ml-1 align-middle"></span>
             </div>
         </div>
-
         <div id="grid"></div>
         {% include 'partials/tab_scheduler.html' %}
 

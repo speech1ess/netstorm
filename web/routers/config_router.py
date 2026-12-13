@@ -2,6 +2,7 @@ import importlib
 import logging
 import re
 import os
+import yaml
 from pydantic import BaseModel
 from fastapi import APIRouter, Request
 
@@ -68,12 +69,68 @@ def get_menu_nodes(items):
 
     return nodes
 
+def _extract_pmi_meta(filename: str) -> dict:
+    meta = {"description": "", "dut_label": "", "dut_name": "", "dut_modes": []}
+    if not filename:
+        return meta
+    cfg_dir = SharedConfig.get('paths.config', '/opt/pmi/config')
+    path = os.path.join(cfg_dir, os.path.basename(filename))
+    if not os.path.exists(path):
+        return meta
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            data = yaml.safe_load(f) or {}
+        prog = data.get('program') or {}
+        meta["description"] = str(prog.get('description') or '').strip()
+
+        raw_dut = prog.get('dut')
+        dut_label = ""
+        if isinstance(raw_dut, list) and raw_dut:
+            first = raw_dut[0]
+            if isinstance(first, dict):
+                dut_label = str(first.get('label') or first.get('name') or '').strip()
+            else:
+                dut_label = str(first or '').strip()
+        elif isinstance(raw_dut, dict):
+            name_parts = [
+                str(raw_dut.get('name') or raw_dut.get('model') or '').strip(),
+                str(raw_dut.get('version') or raw_dut.get('fw_version') or '').strip(),
+            ]
+            name_parts = [p for p in name_parts if p]
+            base_name = f"{name_parts[0]} (v.{name_parts[1]})" if len(name_parts) == 2 else (name_parts[0] if name_parts else "")
+            raw_modes = raw_dut.get('modes') or raw_dut.get('features') or raw_dut.get('active_modes') or []
+            if isinstance(raw_modes, str):
+                modes_list = [m.strip() for m in raw_modes.split(',') if m.strip()]
+            elif isinstance(raw_modes, list):
+                modes_list = [str(m).strip() for m in raw_modes if str(m).strip()]
+            else:
+                modes_list = []
+            dut_label = str(raw_dut.get('label') or raw_dut.get('name') or '').strip()
+        elif isinstance(raw_dut, str):
+            dut_label = raw_dut.strip()
+
+        meta["dut_label"] = dut_label
+        if dut_label:
+            m = re.match(r'^(.*?)\s*\[([^\]]+)\]\s*$', dut_label)
+            if m:
+                meta["dut_name"] = m.group(1).strip()
+                meta["dut_modes"] = [x.strip() for x in m.group(2).split(',') if x.strip()]
+            else:
+                meta["dut_name"] = dut_label
+    except Exception:
+        pass
+    return meta
+
 @router.get("/configs")
 async def get_configs():
     menu_items = scenario_loader.get_program_selector_menu()
     active = scenario_loader._get_active_config()
     available = [item['args'][0] for item in menu_items if item.get('function') == 'set_active_program']
-    return {"active_config": active, "available_configs": available}
+    return {
+        "active_config": active,
+        "available_configs": available,
+        "program_meta": _extract_pmi_meta(active),
+    }
 
 @router.post("/configs/active")
 async def set_active_config(request: Request):
@@ -81,7 +138,11 @@ async def set_active_config(request: Request):
     new_config = data.get('filename')
     if new_config:
         scenario_loader.set_active_program(new_config)
-        return {"status": "ok", "active_config": new_config}
+        return {
+            "status": "ok",
+            "active_config": new_config,
+            "program_meta": _extract_pmi_meta(new_config),
+        }
     return {"error": "Filename required"}, 400
 
 @router.get("/menu")

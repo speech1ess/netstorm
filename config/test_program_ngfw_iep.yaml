@@ -314,7 +314,7 @@ scenarios:
           overrides: { series: { type: "binary_search", min: 100, max: 550, precision: 5 } }
         limit_miracle:
           label: "🚀 Miracle Mode (Max 1.25M CPS, precision 5)"
-          overrides: { series: { type: "binary_search", min: 750, max: 1250, precision: 5 } }
+          overrides: { series: { type: "binary_search", min: 550, max: 1250, precision: 5 } }
     SYN6_MAX_CC:
       label: "Max Concurrent Connections Limit Search [SYN6_MAX_CC] (State Table Exhaustion)"
       prompt: "[INFO]: Ищем предел оперативной памяти (RAM) и таблицы трансляций NGFW."

@@ -6,6 +6,8 @@ from shared import SharedConfig
 from monitoring.system_status import SystemStatus
 from routers.config_router import strip_ansi
 import scenario_loader
+import time
+from runners.runtime_timer import read_runtime_timer
 
 router = APIRouter(prefix="/api", tags=["Status & Logs"])
 status_monitor = SystemStatus()
@@ -20,12 +22,15 @@ async def api_status():
     cmd = "pgrep -f '[s]cenario_runner.py|[j]meter_driver.py|[t]rex_driver.py'"
     process = await asyncio.create_subprocess_shell(cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
     await process.communicate()
-    
+    is_running = (process.returncode == 0)
+
     return {
         "res": strip_ansi(status_monitor._get_resources_line()),
         "trace": strip_ansi(status_monitor._trace_visual()),
-        "is_running": (process.returncode == 0),
-        "active_config": scenario_loader._get_active_config()
+        "is_running": is_running,
+        "active_config": scenario_loader._get_active_config(),
+        "server_now": time.time(),
+        "timer": read_runtime_timer() if is_running else None,
     }
 
 # 🟢 ПОЛНОСТЬЮ ОБНОВЛЕННЫЙ ЭНДПОИНТ

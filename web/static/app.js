@@ -4,6 +4,144 @@ let currentTab = 'tests';
 let pendingPayload = null;
 let isHandlingPause = false;
 let customModalCallback = null;
+let lastIsRunning = false;
+let lastRuntimeTimer = null;
+let serverClockOffsetSec = 0;
+
+function formatTimerDuration(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    const pad = n => String(n).padStart(2, '0');
+    return h > 0 ? `${pad(h)}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
+}
+
+function setRunBadgeContent(statusBadge, badgeClasses, dotClasses, text, title) {
+    if (statusBadge.className !== badgeClasses) {
+        statusBadge.className = badgeClasses;
+    }
+    if (statusBadge.title !== title) {
+        statusBadge.title = title;
+    }
+
+    let dotEl = statusBadge.querySelector('[data-role="dot"]');
+    let labelEl = statusBadge.querySelector('[data-role="label"]');
+
+    if (!dotEl || !labelEl) {
+        statusBadge.innerHTML =
+            '<span data-role="dot" style="pointer-events:none"></span>' +
+            '<span data-role="label" style="pointer-events:none"></span>';
+        dotEl = statusBadge.querySelector('[data-role="dot"]');
+        labelEl = statusBadge.querySelector('[data-role="label"]');
+    }
+
+    const fullDotCls = `w-2 h-2 rounded-full ${dotClasses}`;
+    if (dotEl.className !== fullDotCls) {
+        dotEl.className = fullDotCls;
+    }
+    if (labelEl.textContent !== text) {
+        labelEl.textContent = text;
+    }
+}
+
+function renderRunStatusBadge() {
+    const statusBadge = document.getElementById('run-status');
+    const killBtn = document.getElementById('kill-btn');
+    if (!statusBadge || !killBtn) return;
+
+    if (!lastIsRunning) {
+        setRunBadgeContent(
+            statusBadge,
+            "text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded bg-zinc-800 text-zinc-500 border border-zinc-700 hidden md:flex items-center gap-2 cursor-pointer",
+            "bg-zinc-500",
+            "IDLE",
+            "Система свободна"
+        );
+        killBtn.classList.add('hidden');
+        killBtn.classList.remove('flex');
+        return;
+    }
+
+    killBtn.classList.remove('hidden');
+    killBtn.classList.add('flex');
+
+    const t = lastRuntimeTimer;
+    const nowSec = Date.now() / 1000 + serverClockOffsetSec;
+
+    if (!t) {
+        setRunBadgeContent(
+            statusBadge,
+            "text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded bg-red-900/20 text-red-400 border border-red-900/50 hidden md:flex items-center gap-2 cursor-pointer shadow-[0_0_10px_rgba(239,68,68,0.2)]",
+            "bg-red-500 animate-pulse shadow-[0_0_8px_rgba(239,68,68,1)]",
+            "RUNNING",
+            "Выполняется тест"
+        );
+        return;
+    }
+
+    const phase = t.phase || 'running';
+    const elapsed = t.started_at ? Math.max(0, nowSec - t.started_at) : 0;
+    const phaseLeft = (t.phase_end_at != null) ? Math.max(0, t.phase_end_at - nowSec) : null;
+    const totalLeft = (t.total_end_at != null) ? Math.max(0, t.total_end_at - nowSec) : null;
+
+    let badgeCls = "bg-red-900/20 text-red-400 border-red-900/50 shadow-[0_0_10px_rgba(239,68,68,0.2)]";
+    let dotCls = "bg-red-500 animate-pulse shadow-[0_0_8px_rgba(239,68,68,1)]";
+    let text = "RUNNING";
+
+    if (phase === 'paused') {
+        badgeCls = "bg-yellow-900/25 text-yellow-300 border-yellow-700/60";
+        dotCls = "bg-yellow-400 animate-pulse";
+        text = `PAUSED · ${formatTimerDuration(elapsed)}`;
+    } else if (phase === 'finalizing') {
+        badgeCls = "bg-indigo-900/30 text-indigo-300 border-indigo-700/60";
+        dotCls = "bg-indigo-400 animate-pulse";
+        text = "REPORT...";
+    } else if (phase === 'cooldown') {
+        badgeCls = "bg-amber-900/25 text-amber-300 border-amber-700/60";
+        dotCls = "bg-amber-400 animate-pulse";
+        const cdStr = phaseLeft != null ? formatTimerDuration(phaseLeft) : formatTimerDuration(elapsed);
+        const totSuffix = (totalLeft != null && totalLeft > (phaseLeft || 0) + 2)
+            ? ` (${t.total_is_est ? '~' : ''}${formatTimerDuration(totalLeft)})`
+            : '';
+        text = `COOLDOWN · ${cdStr}${totSuffix}`;
+    } else {
+        const parts = ['RUNNING'];
+        if (t.step_idx && t.step_total && t.step_total > 1) {
+            const approxTotal = (t.mode === 'binary') ? `~${t.step_total}` : `${t.step_total}`;
+            parts.push(`${t.step_idx}/${approxTotal}`);
+        }
+        if (phaseLeft != null) {
+            let timePart = formatTimerDuration(phaseLeft);
+            if (totalLeft != null && totalLeft > phaseLeft + 3) {
+                timePart += ` (${t.total_is_est ? '~' : ''}${formatTimerDuration(totalLeft)})`;
+            }
+            parts.push(timePart);
+        } else {
+            parts.push(formatTimerDuration(elapsed));
+        }
+        text = parts.join(' · ');
+    }
+
+    const tipLines = [
+        t.label || t.scenario_id || 'Active Test',
+        `Phase: ${phase.toUpperCase()}` + (t.step_label ? ` (${t.step_label})` : ''),
+        `Elapsed: ${formatTimerDuration(elapsed)}`,
+    ];
+    if (totalLeft != null) {
+        const etaDate = new Date(Date.now() + totalLeft * 1000);
+        const etaStr = etaDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        tipLines.push(`ETA: ${t.total_is_est ? '~' : ''}${etaStr}`);
+    }
+
+    setRunBadgeContent(
+        statusBadge,
+        `text-[10px] font-bold uppercase tracking-wider tabular-nums px-3 py-1.5 rounded border hidden md:flex items-center gap-2 cursor-pointer ${badgeCls}`,
+        dotCls,
+        text,
+        tipLines.join('\n')
+    );
+}
 
 // --- 2. API ВЫЗОВЫ (NETWORK) ---
 async function loadConfigSelector() {
@@ -21,7 +159,156 @@ async function loadConfigSelector() {
             selectElement.appendChild(option);
         });
         selectElement.onchange = (e) => switchPMI(e.target.value);
+        renderPmiMeta(data.program_meta, data.active_config);
     } catch (error) { console.error("Ошибка загрузки конфигов:", error); }
+}
+
+let currentPmiMeta = null;
+
+function renderPmiDutBanner(meta, showBanner) {
+    const banner = document.getElementById('pmi-dut-banner');
+    const nameEl = document.getElementById('dut-banner-name');
+    const modesEl = document.getElementById('dut-banner-modes');
+    if (!banner || !nameEl || !modesEl) return;
+
+    const dutName = meta?.dut_name || meta?.dut_label || '';
+    const modes = Array.isArray(meta?.dut_modes) ? meta.dut_modes : [];
+
+    if (!showBanner || !dutName) {
+        banner.classList.add('hidden');
+        return;
+    }
+
+    nameEl.textContent = dutName;
+    nameEl.title = meta?.dut_label || dutName;
+    modesEl.innerHTML = modes.map(m =>
+        `<span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-sky-950/70 text-sky-300 border border-sky-800/60">${escHtml(m)}</span>`
+    ).join('');
+    banner.classList.remove('hidden');
+}
+
+function renderPmiMeta(meta, activeConfig) {
+    currentPmiMeta = meta || null;
+    const descEl = document.getElementById('pmi-description');
+    const dutEl = document.getElementById('pmi-badge-dut');
+    if (descEl) {
+        const desc = meta?.description || '';
+        descEl.textContent = desc;
+        descEl.title = desc;
+    }
+    if (dutEl) {
+        const dutName = meta?.dut_name || meta?.dut_label || '';
+        const modes = Array.isArray(meta?.dut_modes) ? meta.dut_modes : [];
+        if (dutName || modes.length) {
+            const modesStr = modes.length ? ` · ${modes.join(', ')}` : '';
+            dutEl.textContent = `🎯 ${dutName || 'DUT'}${modesStr}`;
+            dutEl.title = meta?.dut_label || `${dutName}${modesStr}`;
+            dutEl.classList.remove('hidden');
+            dutEl.classList.add('inline-flex');
+        } else {
+            dutEl.classList.add('hidden');
+            dutEl.classList.remove('inline-flex');
+        }
+    }
+    renderPmiDutBanner(currentPmiMeta, currentTab === 'tests');
+    updateNextJobBadge(activeConfig);
+}
+
+function countScenarioTests(node) {
+    if (!node || typeof node !== 'object') return 0;
+    if (node.module === 'runners.scenario_runner') return 1;
+    const children = Array.isArray(node.children) ? node.children : [];
+    if (!children.length) return 0;
+
+    // Если у узла есть прямые дети-запуски (Default, Custom, Low и т.д.) — сам узел это один сценарий/тест
+    const hasDirectRunner = children.some(c => c && c.module === 'runners.scenario_runner');
+    if (hasDirectRunner) return 1;
+
+    return children.reduce((sum, ch) => sum + countScenarioTests(ch), 0);
+}
+
+function countLeafScenarios(node) {
+    if (!node || typeof node !== 'object') return 0;
+    const children = Array.isArray(node.children) ? node.children : [];
+    if (!children.length) {
+        return node.module === 'runners.scenario_runner' ? 1 : 0;
+    }
+    // Сценарий (например, SYN1_UDP_STEP) имеет прямых детей-запусков (Default, Custom, Low...)
+    if (children.some(c => c && c.module === 'runners.scenario_runner')) {
+        return 1;
+    }
+    return children.reduce((sum, ch) => sum + countLeafScenarios(ch), 0);
+}
+
+function findPmiGroups(nodes) {
+    const queue = Array.isArray(nodes) ? [...nodes] : [];
+    while (queue.length > 0) {
+        const cur = queue.shift();
+        if (!cur || typeof cur !== 'object') continue;
+        if (String(cur.label || '').includes('PMI Scenarios') && Array.isArray(cur.children)) {
+            return cur.children;
+        }
+        if (Array.isArray(cur.children)) {
+            queue.push(...cur.children);
+        }
+    }
+    return [];
+}
+
+function updatePmiCountsBadge() {
+    const countsEl = document.getElementById('pmi-badge-counts');
+    if (!countsEl) return;
+
+    const groups = findPmiGroups(globalMenu);
+    const groupsCount = groups.length;
+    const testsCount = groups.reduce((sum, g) => sum + countLeafScenarios(g), 0);
+
+    if (groupsCount > 0 || testsCount > 0) {
+        countsEl.textContent = `📋 ${groupsCount} гр. · ${testsCount} тестов`;
+        countsEl.classList.remove('hidden');
+        countsEl.classList.add('inline-flex');
+    } else {
+        countsEl.classList.add('hidden');
+        countsEl.classList.remove('inline-flex');
+    }
+}
+
+async function updateNextJobBadge(activeConfig) {
+    const btn = document.getElementById('pmi-badge-nextjob');
+    if (!btn) return;
+    try {
+        const r = await fetch('/api/scheduler/jobs');
+        if (!r.ok) throw new Error();
+        const data = await r.json();
+        const jobs = Array.isArray(data) ? data : (data.jobs || []);
+        const pending = jobs
+            .filter(j => {
+                const st = String(j.status || '').toUpperCase();
+                if (st !== 'PENDING') return false;
+                if (!activeConfig) return true;
+                return (
+                    j.program === activeConfig ||
+                    j.config_file === activeConfig ||
+                    j.pmi_config === activeConfig
+                );
+            })
+            .sort((a, b) => String(a.scheduled_at || a.run_at || '').localeCompare(String(b.scheduled_at || b.run_at || '')));
+        if (pending.length > 0) {
+            const next = pending[0];
+            const ts = String(next.scheduled_at || next.run_at || '');
+            const shortTime = ts.length >= 16 ? ts.slice(11, 16) : ts;
+            btn.textContent = `⏰ ${shortTime}`;
+            btn.title = `Ближайшая задача: ${ts} (${next.id || ''}) — нажмите, чтобы открыть Планировщик`;
+            btn.classList.remove('hidden');
+            btn.classList.add('inline-flex');
+        } else {
+            btn.classList.add('hidden');
+            btn.classList.remove('inline-flex');
+        }
+    } catch (e) {
+        btn.classList.add('hidden');
+        btn.classList.remove('inline-flex');
+    }
 }
 
 async function switchPMI(filename) {
@@ -33,8 +320,10 @@ async function switchPMI(filename) {
             body: JSON.stringify({ filename: filename })
         });
         if (response.ok) {
-            await loadMainMenu(); 
-            ConfigTab.syncWithMain(); 
+            const resData = await response.json();
+            renderPmiMeta(resData.program_meta, resData.active_config || filename);
+            await loadMainMenu();
+            ConfigTab.syncWithMain();
         }
     } catch (error) { console.error("Ошибка переключения ПМИ:", error); }
 }
@@ -48,6 +337,8 @@ async function loadMainMenu() {
         const cleanMenuStr = JSON.stringify(menu).replace(/🦖 /g, '');
         globalMenu = JSON.parse(cleanMenuStr);
         switchTab(currentTab);
+        const curCfg = document.getElementById('pmi-select')?.value || '';
+        updateNextJobBadge(curCfg);
     } catch (e) { console.error("Ошибка загрузки меню:", e); }
 }
 
@@ -56,27 +347,21 @@ async function updateStatus() {
         const r = await fetch('/api/status');
         const d = await r.json();
         document.getElementById('st-line').innerText = d.res;
-        
-        const statusBadge = document.getElementById('run-status');
-        const killBtn = document.getElementById('kill-btn');
-        
-        if (d.is_running) {
-            statusBadge.className = "text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded bg-red-900/20 text-red-400 border border-red-900/50 hidden md:flex items-center gap-2 cursor-pointer shadow-[0_0_10px_rgba(239,68,68,0.2)]";
-            statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-red-500 animate-pulse shadow-[0_0_8px_rgba(239,68,68,1)]"></span> RUNNING';
-            killBtn.classList.remove('hidden');
-            killBtn.classList.add('flex');
-        } else {
-            statusBadge.className = "text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded bg-zinc-800 text-zinc-500 border border-zinc-700 hidden md:flex items-center gap-2 cursor-pointer";
-            statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-zinc-500"></span> IDLE';
-            killBtn.classList.add('hidden');
-            killBtn.classList.remove('flex');
+
+        if (typeof d.server_now === 'number') {
+            serverClockOffsetSec = d.server_now - Date.now() / 1000;
         }
+        lastIsRunning = Boolean(d.is_running);
+        lastRuntimeTimer = d.timer || null;
+        renderRunStatusBadge();
     } catch(e) {}
 }
 
 // --- 3. UI И РЕНДЕРИНГ (DOM MANIPULATION) ---
 function switchTab(tabId) {
     currentTab = tabId;
+    const dutBanner = document.getElementById('pmi-dut-banner');
+    if (dutBanner && tabId !== 'tests') dutBanner.classList.add('hidden');
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.classList.remove('opacity-100', 'text-white', 'border-b-2', 'border-green-500');
         btn.classList.add('opacity-60');
@@ -153,12 +438,15 @@ function switchTab(tabId) {
     let sectionToRender = [];
     
     if (tabId === 'tests') {
+        updatePmiCountsBadge();
+        renderPmiDutBanner(currentPmiMeta, true);
         sectionToRender = globalMenu.filter(m => {
             const lbl = (m.label || '').toUpperCase();
             return !lbl.includes('EXPLORER') && !lbl.includes('PROFILE') && 
                    !lbl.includes('DIAGNOSTIC') && !lbl.includes('CONFIG') && 
                    !lbl.includes('LOG') && !lbl.includes('STATUS');
         });
+        updatePmiCountsBadge(sectionToRender);
     } 
     else if (tabId === 'profiles') {
         sectionToRender = globalMenu.filter(m => {
@@ -185,24 +473,6 @@ function switchTab(tabId) {
 }
 
 // --- 4. ОБРАБОТЧИКИ СОБЫТИЙ И ЗАПУСК (HANDLERS) ---
-async function runAllScenarios() {
-    if (!confirm("🚀 Вы уверены, что хотите запустить ВСЕ сценарии текущего конфига в пакетном режиме?")) return;
-    try {
-        await fetch('/api/execute', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                label: "Batch Run All Scenarios",
-                type: "python",
-                module: "runners.scenario_runner",
-                function: "run_all_batch",
-                args: []
-            })
-        });
-        Terminal.show();
-        Terminal.printHTML("Starting Batch Execution...");
-    } catch (error) {}
-}
 
 function executeNode(btnElement) {
     const payload = JSON.parse(btnElement.getAttribute('data-payload'));
@@ -642,6 +912,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     setInterval(updateStatus, 2000);
     setInterval(checkPauseState, 2000);
+    setInterval(() => { if (lastIsRunning) renderRunStatusBadge(); }, 1000);
 });
 
 // --- 6. УПРАВЛЕНИЕ ПАУЗАМИ И ОВЕРЛЕЯМИ (ORCHESTRATOR SYNC) ---

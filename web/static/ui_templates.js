@@ -151,7 +151,7 @@ function renderTree(nodes, isTestsTab, currentTabStr, depth = 0) {
                     
                     const hasButtons = buttons.length > 0;
                     const hasFolders = subfolders.length > 0;
-                    const gridClass = (hasButtons && hasFolders) ? "grid grid-cols-1 lg:grid-cols-2 gap-8 items-start" : "grid grid-cols-1 gap-6 items-start shadow-md gap-4";
+                    const gridClass = (hasButtons && hasFolders) ? "grid grid-cols-1 lg:grid-cols-2 gap-8 items-start" : "grid grid-cols-1 gap-3 items-start shadow-md gap-4";
 
                     return `
                     <div class="mb-8 bg-[#0a0a0a] p-6 rounded-lg border border-zinc-800/50 shadow-md">
@@ -175,7 +175,7 @@ function renderTree(nodes, isTestsTab, currentTabStr, depth = 0) {
                         </div>
                     </div>`;
                 } else {
-                    const containerClass = (isTestsTab && isRoot) ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-start" : "flex flex-col gap-2 mt-3";
+                    const containerClass = (isTestsTab && isRoot) ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-start" : "flex flex-col gap-2 mt-2";
                     const wrapperClass = isRoot ? "mb-8 bg-[#0a0a0a] p-6 rounded-lg border border-zinc-800/50" : "ml-2 mt-4 mb-2 border-l border-zinc-800 pl-4";
                     const titleClass = isRoot ? "text-white text-[16px] underline underline-offset-4 decoration-green-500 decoration-2 font-bold uppercase tracking-widest border-b border-zinc-800 mb-5 pb-2 flex items-center" : "text-zinc-500 text-[10px] font-bold uppercase tracking-widest mb-3 flex items-center";
 
