@@ -16,7 +16,10 @@ except ImportError:
     from shared import Colors, SharedConfig
     from pmi_logger import Log
     from runners.sc_utils import _evaluate_health
-
+try:
+    from runners.runtime_timer import runtime_timer, parse_seconds, estimate_binary_remaining
+except ImportError:
+    from runtime_timer import runtime_timer, parse_seconds, estimate_binary_remaining
 
 BASE_DIR = SharedConfig.get('paths.base', '/opt/pmi')
 SESSION_STATE_FILE = os.path.join(BASE_DIR, '.session_state.json')
@@ -75,6 +78,7 @@ def wait_for_user_signal(prompt_msg: str, allow_ips_toggle: bool = False) -> dic
                     "prompt": prompt_msg,
                     "show_ips_toggle": allow_ips_toggle
                 }, f)
+            runtime_timer.set_paused(prompt_msg)
         except Exception as e:
             Log.error(f"Failed to write state: {e}")
             return user_options
@@ -211,7 +215,8 @@ def execute_scenario_logic(runner_instance, scenario_id: str, conf: dict, label:
         return _route_series(runner_instance, scenario_id, conf)
     elif scen_type == 'continuous_sweep':
         return _run_continuous_sweep(runner_instance, scenario_id, conf)
-    else: 
+    else:
+        runtime_timer.set_step_plan("fixed", step_idx=1, step_total=1, rem_after_step_sec=0.0, total_is_est=False)
         runner_instance._execute_iteration(scenario_id, conf, run_index=None)
         return True
 
@@ -286,6 +291,21 @@ def _run_legacy_repeats(runner, scenario_id, conf, repeats):
                     if 'tunables' not in actor:
                         actor['tunables'] = {}
                     actor['tunables']['inject_malware'] = 1
+        
+        step_dur = parse_seconds(sc_utils.resolve_val(current_conf.get('duration', conf.get('duration', 60))), 60.0)
+        cd_sec = parse_seconds(sc_utils.resolve_val(conf.get('interval', 0)), 0.0)
+        rem_steps = max(0, repeats - i)
+        rem_after_step = rem_steps * (step_dur + cd_sec)
+        rem_after_cd = max(0.0, rem_after_step - cd_sec)
+        is_stepper = bool(conf.get('health_check', True) and repeats > 1)
+        runtime_timer.set_step_plan(
+            mode="stepper" if is_stepper else "series",
+            step_idx=i,
+            step_total=repeats,
+            rem_after_step_sec=rem_after_step,
+            rem_after_cooldown_sec=rem_after_cd,
+            total_is_est=is_stepper,
+        )
         # ==========================================
         
         runner._execute_iteration(scenario_id, current_conf, run_index=i)
@@ -333,6 +353,19 @@ def _run_list_series(runner, scenario_id, conf, steps_list):
     for i, step_id in enumerate(steps_list, 1):
         Log.info(f"--- Series Step {i}/{len(steps_list)}: {step_id} ---")
         current_conf = sc_utils.resolve_config_values(template, run_index=i)
+        step_dur = parse_seconds(sc_utils.resolve_val(current_conf.get('duration', conf.get('duration', 60))), 60.0)
+        cd_sec = parse_seconds(sc_utils.resolve_val(conf.get('interval', 0)), 0.0)
+        rem_steps = max(0, len(steps_list) - i)
+        rem_after_step = rem_steps * (step_dur + cd_sec)
+        runtime_timer.set_step_plan(
+            mode="series",
+            step_idx=i,
+            step_total=len(steps_list),
+            rem_after_step_sec=rem_after_step,
+            rem_after_cooldown_sec=max(0.0, rem_after_step - cd_sec),
+            total_is_est=False,
+            step_label=str(step_id),
+        )
         runner._execute_iteration(scenario_id, current_conf, run_index=i)
         if i < len(steps_list):
             _cooldown(runner, conf)
@@ -366,7 +399,24 @@ def _run_stepped_series(runner, scenario_id, conf, data):
             if prompt:
                 print(f"\n{Colors.YELLOW}>>> REQUIRED FOR STEP [{step_id}]: {prompt}{Colors.ENDC}")
                 wait_for_user_signal(prompt)
-                
+
+        cd_sec = parse_seconds(sc_utils.resolve_val(conf.get('interval', 0)), 0.0)
+        future_durs = []
+        for f_def in steps[i:]:
+            f_id = f_def.get('id') if isinstance(f_def, dict) else f_def
+            f_conf = runner.scenarios.get(f_id) or {}
+            future_durs.append(parse_seconds(sc_utils.resolve_val(f_conf.get('duration', 60)), 60.0))
+        rem_after_step = sum(future_durs) + len(future_durs) * cd_sec
+        runtime_timer.set_step_plan(
+            mode="series",
+            step_idx=i,
+            step_total=len(steps),
+            rem_after_step_sec=rem_after_step,
+            rem_after_cooldown_sec=max(0.0, rem_after_step - cd_sec),
+            total_is_est=bool(require_confirm),
+            step_label=str(step_id),
+        )
+
         runner._execute_iteration(step_id, step_conf, run_index=i)
         
         if i < len(steps):
@@ -385,7 +435,7 @@ def _run_binary_search(runner, scenario_id, conf, data):
     Log.info(f"Диапазон: [{min_val} - {max_val}], Точность: {precision}")
     Log.info(f"{Colors.CYAN}=================================================={Colors.ENDC}")
     
-    best_pass = min_val
+    best_pass = None
     iteration = 1
     max_iterations = 15 
     
@@ -413,7 +463,22 @@ def _run_binary_search(runner, scenario_id, conf, data):
                     actor['override_mult'] = mid_val
                 elif actor.get('tool') == 'jmeter': 
                     actor['override_tput'] = mid_val
-                    
+
+            rem_iters = estimate_binary_remaining(min_val, max_val, precision, iteration, max_iterations)
+            est_total = (iteration - 1) + rem_iters
+            step_dur = parse_seconds(sc_utils.resolve_val(step_conf.get('duration', 60)), 60.0)
+            cd_sec = parse_seconds(sc_utils.resolve_val(conf.get('interval', 0)), 0.0)
+            rem_after_step = max(0, rem_iters - 1) * (step_dur + cd_sec)
+            runtime_timer.set_step_plan(
+                mode="binary",
+                step_idx=iteration,
+                step_total=est_total,
+                rem_after_step_sec=rem_after_step,
+                rem_after_cooldown_sec=max(0.0, rem_after_step - cd_sec),
+                total_is_est=True,
+                step_label=f"load={mid_val}",
+            )
+
             runner._execute_iteration(target_scenario, step_conf, run_index=mid_val)
             
             # 🟢 Читаем обновленный кортеж
@@ -447,7 +512,10 @@ def _run_binary_search(runner, scenario_id, conf, data):
         
     Log.success(f"{Colors.GREEN}=================================================={Colors.ENDC}")
     Log.success(f"🏁 БИНАРНЫЙ ПОИСК ЗАВЕРШЕН ЗА {iteration-1} ИТЕРАЦИЙ")
-    Log.success(f"🏆 МАКСИМАЛЬНАЯ СТАБИЛЬНАЯ ПРОИЗВОДИТЕЛЬНОСТЬ: {best_pass}")
+    if best_pass is not None:
+        Log.success(f"🏆 МАКСИМАЛЬНАЯ СТАБИЛЬНАЯ ПРОИЗВОДИТЕЛЬНОСТЬ: {best_pass}")
+    else:
+        Log.warning("⚠️ СТАБИЛЬНАЯ ПРОИЗВОДИТЕЛЬНОСТЬ НЕ НАЙДЕНА (все итерации провалены)")
     Log.success(f"{Colors.GREEN}=================================================={Colors.ENDC}")
     
     return True
@@ -479,6 +547,8 @@ def _run_continuous_sweep(runner, scenario_id, conf):
             # === Передаем правильный лимит драйверу ===
             actor['tunables']['auto_stop_limit'] = active_limit
             
+    runtime_timer.set_step_plan("sweep", step_idx=1, step_total=1, rem_after_step_sec=None, total_is_est=True, step_label="PFR sweep")
+    
     # Блокируемся здесь. Драйвер дойдет до полки, отстрелится по graceful stop и вернет 0
     runner._execute_iteration(scenario_id, step_conf, run_index="pfr")
     
@@ -543,4 +613,5 @@ def _cooldown(runner, conf):
     sleep_time = sc_utils.resolve_val(interval_cfg)
     if sleep_time > 0:
         Log.info(f"Cooling down for {sleep_time}s...")
+        runtime_timer.begin_cooldown(sleep_time)
         time.sleep(sleep_time)

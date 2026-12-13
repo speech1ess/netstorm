@@ -27,6 +27,11 @@ except ImportError:
         CONF_BACKEND = "backend"
         NGINX_ENABLED = "/etc/nginx/sites-enabled/default"
 
+try:
+    from runners.runtime_timer import runtime_timer, parse_seconds
+except ImportError:
+    from runtime_timer import runtime_timer, parse_seconds
+
 # 🟢 ИМПОРТИРУЕМ НАШИ НОВЫЕ МОДУЛИ
 import sc_logic
 import sc_utils
@@ -171,12 +176,14 @@ class ScenarioRunner:
         time.sleep(0.5)
 
         try:
+            runtime_timer.start_session(session_id, scenario_id, label)
             # 🟢 ОТБИВКА СТАРТА В ЗАББИКС
             self.zabbix.notify("trex.status", f"START: {label}")
 
             success = sc_logic.execute_scenario_logic(self, scenario_id, scenario_conf, label, preset_name, is_batch)
             if success:
                 Log.success(f"Orchestrator finished: {scenario_id}")
+                runtime_timer.set_finalizing()
                 self._trigger_report(session_id)
             return success
         except KeyboardInterrupt:
@@ -186,6 +193,7 @@ class ScenarioRunner:
             self.cleanup()
             return False
         finally:
+            runtime_timer.clear()
             # 🔴 ОТБИВКА ФИНИША В ЗАББИКС (сработает всегда, даже при Ctrl+C или ошибке)
             self.zabbix.notify("trex.status", f"STOP: {label}")
             time.sleep(2)
@@ -199,6 +207,8 @@ class ScenarioRunner:
         suffix = f"_run{run_index}" if run_index is not None else ""
         
         Log.info(f"Execution started. Duration: {duration}s")
+        total_delay = sum(parse_seconds(sc_utils.resolve_val(a.get('delay', 0))) for a in actors)
+        runtime_timer.begin_step(parse_seconds(duration, 60.0) + total_delay)
         Log.info(f"🚨 DEBUG [Runner]: Входящий список actors: {actors}")
 
         monitor = None
@@ -342,6 +352,7 @@ class ScenarioRunner:
                     try: p.terminate()
                     except: pass
             self.processes = []
+            runtime_timer.clear()
 
 _runner = ScenarioRunner()
 def run_scenario_by_id(scen_id, preset=None): _runner.run_scenario(scen_id, preset)
