@@ -10,6 +10,7 @@
             <button id="sched-engine-toggle" onclick="SchedulerTab.toggleEngine()" class="text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded border border-zinc-700 bg-[#151515] text-zinc-300 hover:border-amber-500 hover:text-amber-300 transition">
                 ⏸ Пауза очереди
             </button>
+            <span id="sched-stand-badge" class="hidden text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded border items-center gap-1.5"></span>
             <span id="sched-countdown" class="text-[11px] text-zinc-400 hidden sm:inline">⏱ Нет запланированных запусков</span>
         </div>
 
@@ -30,13 +31,106 @@
             <button onclick="SchedulerTab.openNewForm()" class="px-3 py-1.5 rounded bg-green-900/30 border border-green-600 text-green-400 hover:bg-green-500 hover:text-black text-[10px] font-bold uppercase tracking-wider transition">
                 + Задача
             </button>
+            <button id="sched-win-btn" onclick="SchedulerTab.toggleWindowsDrawer()" class="px-3 py-1.5 rounded border border-zinc-700 bg-[#151515] text-zinc-300 hover:border-violet-500 hover:text-violet-300 text-[10px] font-bold uppercase tracking-wider transition">
+                🛡️ Окна
+            </button>
             <button id="sched-log-btn" onclick="SchedulerTab.toggleLogDrawer()" class="px-3 py-1.5 rounded border border-zinc-700 bg-[#151515] text-zinc-400 hover:text-white text-[10px] font-bold uppercase tracking-wider transition">
                 📜 Лог
             </button>
         </div>
     </div>
 
-    <!-- 2. ВЫДВИЖНАЯ ПАНЕЛЬ ЛОГА ШЕДУЛЕРА -->
+    <!-- 2. ВЫДВИЖНАЯ ПАНЕЛЬ СЕРВИСНЫХ ОКОН -->
+    <div id="sched-windows-drawer" class="hidden mb-5 bg-[#0a0a0a] border border-violet-900/60 rounded-lg p-4 shadow-md">
+        <div class="flex justify-between items-center border-b border-zinc-800 pb-2.5 mb-3">
+            <div class="flex items-center gap-2">
+                <span class="text-[11px] font-bold uppercase tracking-widest text-violet-300">🛡️ Сервисные окна (Maintenance Windows)</span>
+                <span class="text-[10px] text-zinc-500 hidden md:inline">— блокируют или сдвигают старт задач на время профилактики / апгрейдов</span>
+            </div>
+            <button onclick="SchedulerTab.toggleWindowsDrawer()" class="text-zinc-500 hover:text-white text-xs px-1">✕</button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <!-- Список окон -->
+            <div class="lg:col-span-7 flex flex-col gap-2 max-h-[260px] overflow-y-auto pr-1" id="sched-windows-list">
+                <div class="text-zinc-500 text-[11px] italic py-4 text-center">Сервисные окна не настроены</div>
+            </div>
+
+            <!-- Форма создания / редактирования окна -->
+            <div class="lg:col-span-5 bg-[#0e0e0e] border border-zinc-800 rounded-lg p-3.5 flex flex-col gap-2.5">
+                <div class="flex items-center justify-between border-b border-zinc-800/80 pb-2">
+                    <span id="sched-win-form-title" class="text-[11px] font-bold uppercase tracking-wider text-white">Новое сервисное окно</span>
+                    <button id="sched-win-cancel-btn" onclick="SchedulerTab.resetWindowForm()" class="hidden text-[10px] text-zinc-400 hover:text-white underline">Отмена</button>
+                </div>
+
+                <div>
+                    <label for="sched-win-title" class="block text-[9px] text-zinc-500 uppercase tracking-widest mb-1">Название / причина</label>
+                    <input type="text" id="sched-win-title" placeholder="Например: Обновление прошивки NGFW / Ночной бэкап"
+                           class="w-full bg-[#151515] border border-zinc-700 text-gray-200 rounded px-2.5 py-1.5 text-[11px] outline-none focus:border-violet-500 placeholder-zinc-600">
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="sched-win-kind" class="block text-[9px] text-zinc-500 uppercase tracking-widest mb-1">Тип окна</label>
+                        <select id="sched-win-kind" onchange="SchedulerTab.onWindowKindChanged()"
+                                class="w-full bg-[#151515] border border-zinc-700 text-zinc-200 rounded px-2 py-1.5 text-[11px] outline-none focus:border-violet-500">
+                            <option value="once">Разовое (интервал)</option>
+                            <option value="recurring">Регулярное (по дням)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="sched-win-policy" class="block text-[9px] text-zinc-500 uppercase tracking-widest mb-1">Реакция на задачи</label>
+                        <select id="sched-win-policy"
+                                class="w-full bg-[#151515] border border-zinc-700 text-zinc-200 rounded px-2 py-1.5 text-[11px] outline-none focus:border-violet-500">
+                            <option value="defer">⏳ Отложить (DEFER)</option>
+                            <option value="skip">⏭️ Пропустить (SKIP)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Поля для разового окна -->
+                <div id="sched-win-once-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="sched-win-start-at" class="block text-[9px] text-zinc-500 uppercase tracking-widest mb-1">Начало</label>
+                        <input type="datetime-local" id="sched-win-start-at"
+                               class="w-full bg-[#151515] border border-zinc-700 text-violet-300 font-bold rounded px-2 py-1.5 text-[11px] outline-none focus:border-violet-500">
+                    </div>
+                    <div>
+                        <label for="sched-win-end-at" class="block text-[9px] text-zinc-500 uppercase tracking-widest mb-1">Окончание</label>
+                        <input type="datetime-local" id="sched-win-end-at"
+                               class="w-full bg-[#151515] border border-zinc-700 text-violet-300 font-bold rounded px-2 py-1.5 text-[11px] outline-none focus:border-violet-500">
+                    </div>
+                </div>
+
+                <!-- Поля для регулярного окна -->
+                <div id="sched-win-rec-fields" class="hidden flex flex-col gap-2.5">
+                    <div>
+                        <div class="text-[9px] text-zinc-500 uppercase tracking-widest mb-1">Дни недели</div>
+                        <div id="sched-win-weekdays" class="flex flex-wrap gap-1"></div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label for="sched-win-start-time" class="block text-[9px] text-zinc-500 uppercase tracking-widest mb-1">С времени</label>
+                            <input type="time" id="sched-win-start-time" value="09:00"
+                                   class="w-full bg-[#151515] border border-zinc-700 text-violet-300 font-bold rounded px-2 py-1.5 text-[11px] outline-none focus:border-violet-500">
+                        </div>
+                        <div>
+                            <label for="sched-win-end-time" class="block text-[9px] text-zinc-500 uppercase tracking-widest mb-1">До времени</label>
+                            <input type="time" id="sched-win-end-time" value="18:00"
+                                   class="w-full bg-[#151515] border border-zinc-700 text-violet-300 font-bold rounded px-2 py-1.5 text-[11px] outline-none focus:border-violet-500">
+                        </div>
+                    </div>
+                </div>
+
+                <button id="sched-win-save-btn" onclick="SchedulerTab.saveWindow()"
+                        class="mt-1 w-full py-2 rounded bg-violet-900/30 border border-violet-500 text-violet-300 hover:bg-violet-500 hover:text-black transition text-[10px] font-bold uppercase tracking-wider">
+                    + Добавить окно
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. ВЫДВИЖНАЯ ПАНЕЛЬ ЛОГА ШЕДУЛЕРА -->
     <div id="sched-log-drawer" class="hidden mb-5 bg-black border border-zinc-700 rounded-lg p-4 shadow-[inset_0_0_20px_rgba(0,0,0,1)]">
         <div class="flex justify-between items-center border-b border-zinc-800 pb-2 mb-2">
             <span class="text-[10px] font-bold uppercase tracking-widest text-blue-400">📜 /opt/pmi/logs/scheduler.log</span>
@@ -45,7 +139,7 @@
         <pre id="sched-log-content" class="text-[11px] text-zinc-400 font-mono whitespace-pre-wrap max-h-44 overflow-y-auto"># Ожидание логов шедулера...</pre>
     </div>
 
-    <!-- 3. ОСНОВНАЯ СЕТКА: КАЛЕНДАРЬ (2/3) + КОНСТРУКТОР / ИНСПЕКТОР (1/3) -->
+    <!-- 4. ОСНОВНАЯ СЕТКА: КАЛЕНДАРЬ (2/3) + КОНСТРУКТОР / ИНСПЕКТОР (1/3) -->
     <div class="flex flex-col xl:flex-row gap-6 items-start">
 
         <!-- ЛЕВАЯ КОЛОНКА: КАЛЕНДАРЬ -->
@@ -54,11 +148,15 @@
                 <div id="sched-cal-grid"></div>
                 <div class="px-4 py-2 bg-[#0e0e0e] border-t border-zinc-800 flex flex-wrap items-center justify-between text-[10px] text-zinc-500 gap-2">
                     <span>💡 Клик по ячейке — выбрать дату/время. Клик по блоку — открыть инспектор.</span>
-                    <div class="flex items-center gap-3">
+                    <div class="flex flex-wrap items-center gap-3">
                         <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-400"></span> Pending</span>
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-violet-400"></span> Deferred</span>
                         <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Running</span>
                         <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-500"></span> Done</span>
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-orange-400"></span> Partial</span>
                         <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-500"></span> Failed</span>
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-zinc-400"></span> Skipped</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2 rounded-sm border border-violet-500/70 bg-violet-900/40"></span> Окно</span>
                     </div>
                 </div>
             </div>
@@ -147,7 +245,7 @@
                         <span class="text-zinc-500">Расчётная длительность:</span>
                         <span id="sched-est-duration" class="text-white font-bold">—</span>
                     </div>
-                    <div id="sched-overlap-warn" class="hidden text-[10px] text-red-400 bg-red-950/30 border border-red-800/70 rounded p-2"></div>
+                    <div id="sched-overlap-warn" class="hidden flex flex-col gap-1.5 text-[10px]"></div>
                     <button id="sched-save-btn" onclick="SchedulerTab.saveJob()"
                             class="w-full py-2.5 rounded bg-green-900/30 border border-green-500 text-green-400 hover:bg-green-500 hover:text-black transition text-[11px] font-bold uppercase tracking-wider shadow-sm">
                         💾 Сохранить в расписание
@@ -186,7 +284,10 @@
                     <button onclick="SchedulerTab.duplicateSelectedJob()" class="py-2 rounded bg-zinc-900 border border-zinc-700 text-zinc-300 hover:border-green-500 hover:text-green-400 text-[10px] font-bold uppercase tracking-wider transition">
                         📋 +1 день
                     </button>
-                    <button onclick="SchedulerTab.deleteSelectedJob()" class="col-span-2 py-2 rounded bg-red-900/20 border border-red-900 text-red-400 hover:bg-red-600 hover:text-white text-[10px] font-bold uppercase tracking-wider transition">
+                    <button id="sched-insp-cancel-btn" onclick="SchedulerTab.cancelSelectedJob()" class="hidden py-2 rounded bg-amber-900/20 border border-amber-700/80 text-amber-300 hover:bg-amber-600 hover:text-black text-[10px] font-bold uppercase tracking-wider transition">
+                        🚫 Отменить
+                    </button>
+                    <button id="sched-insp-delete-btn" onclick="SchedulerTab.deleteSelectedJob()" class="col-span-2 py-2 rounded bg-red-900/20 border border-red-900 text-red-400 hover:bg-red-600 hover:text-white text-[10px] font-bold uppercase tracking-wider transition">
                         🗑️ Удалить задачу
                     </button>
                 </div>
