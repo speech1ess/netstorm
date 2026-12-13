@@ -7,67 +7,116 @@
     <style>
         :root { --bg: #f4f6f9; --card-bg: #ffffff; --text: #2c3e50; --border: #e1e8ed; --primary: #3498db; --success: #2ecc71; --fail: #e74c3c; }
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
-        
+
         /* СВЕТЛАЯ ШАПКА */
-        .ns-header { background: var(--card-bg); color: var(--text); padding: 25px 30px; border-radius: 8px; margin-bottom: 30px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); border: 1px solid var(--border); border-top: 4px solid var(--primary); }
+        .ns-header { background: var(--card-bg); color: var(--text); padding: 25px 30px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); border: 1px solid var(--border); border-top: 4px solid var(--primary); }
         .ns-title { margin: 0 0 8px 0; font-size: 24px; font-weight: 700; color: #2c3e50; }
         .ns-title a { text-decoration: none; color: inherit; }
-        .ns-subtitle { font-size: 13px; color: #7f8c8d; margin-bottom: 25px; }
-        
-        /* GRID ДЛЯ ПЛАШЕК */
-        .ns-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-bottom: 10px; }
-        .ns-stat-box { background: #f8f9fa; padding: 15px 20px; border-radius: 8px; border: 1px solid #e1e8ed; transition: transform 0.2s; }
-        .ns-stat-box:hover { transform: translateY(-2px); box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
-        .ns-stat-val { font-size: 26px; font-weight: 800; margin-bottom: 4px; color: #2c3e50; }
-        .ns-stat-lbl { font-size: 11px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; line-height: 1.2; }
+        .ns-subtitle { font-size: 13px; color: #7f8c8d; margin-bottom: 20px; }
+        .ns-header-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+        .ns-header-top .ns-title { margin: 0; }
+        .cal-btn { display: inline-flex; align-items: center; padding: 5px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 20px; font-size: 12px; font-weight: 700; color: #475569; text-decoration: none; transition: all 0.15s; }
+        .cal-btn:hover { background: #ebf5fb; border-color: var(--primary); color: #1d4ed8; }
+        .cal-btn.active { background: #ebf5fb; border: 2px solid var(--primary); color: #1d4ed8; }
 
-        /* НАВИГАЦИЯ */
-        .nav-menu { background: var(--card-bg); padding: 20px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 30px; border-left: 4px solid var(--primary); }
+        /* GRID ДЛЯ ПЛАШЕК */
+        .ns-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-bottom: 4px; }
+        .ns-stat-box { background: #f8f9fa; padding: 15px 18px; border-radius: 8px; border: 1px solid #e1e8ed; border-left: 3px solid #cbd5e1; transition: transform 0.2s; display: flex; flex-direction: column; justify-content: flex-start; }
+        .ns-stat-box:hover { transform: translateY(-2px); box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .ns-stat-val { font-size: 26px; font-weight: 800; margin-bottom: 4px; color: #2c3e50; line-height: 1.15; }
+        .ns-stat-lbl { font-size: 11px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; line-height: 1.2; }
+        .ns-stat-sub { margin-top: 7px; font-size: 11px; font-weight: 600; color: #64748b; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 16px; }
+        .st-ok { color: #16a34a; font-weight: 700; }
+        .st-fail { color: #dc2626; font-weight: 700; }
+        .st-deg { color: #d97706; font-weight: 700; }
+        .st-none { color: #94a3b8; font-weight: 700; }
+        .st-prog { color: #6366f1; font-weight: 700; }
+        .st-more { font-size: 10px; font-weight: 700; color: #64748b; background: #e2e8f0; padding: 1px 5px; border-radius: 8px; }
+        .stat-vendor-logo { width: 16px; height: 16px; object-fit: contain; border-radius: 2px; vertical-align: middle; }
+        .stat-vendor-logo-lg { height: 34px; width: auto; max-width: 120px; object-fit: contain; display: block; border-radius: 4px; }
+        .stat-vendor-name-lg { color: #2c3e50; font-weight: 700; }
+        .stat-vendor-tag { font-size: 10px; font-weight: 700; color: #475569; background: #e2e8f0; padding: 1px 6px; border-radius: 8px; }
+
+        /* АККОРДЕОН НАВИГАЦИИ */
+        .nav-accordion { background: var(--card-bg); border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 20px; border: 1px solid var(--border); border-left: 4px solid var(--primary); overflow: hidden; }
+        .nav-accordion-summary { padding: 13px 20px; cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; user-select: none; font-size: 14px; font-weight: 700; color: #34495e; background: var(--card-bg); transition: background 0.15s; }
+        .nav-accordion-summary:hover { background: #f8fafc; }
+        .nav-accordion-summary::-webkit-details-marker { display: none; }
+        .nav-accordion-summary::before { content: '▶'; display: inline-block; font-size: 10px; color: #7f8c8d; transition: transform 0.2s; }
+        .nav-accordion[open] .nav-accordion-summary::before { transform: rotate(90deg); }
+        .nav-accordion[open] .nav-accordion-summary { border-bottom: 1px solid var(--border); background: #f8fafc; }
+        .nav-accordion-body { padding: 16px 20px; }
+        .nav-active-pills { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; font-weight: 600; font-size: 12px; }
+        .nav-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 12px; background: #ebf5fb; color: #1d4ed8; border: 1px solid #bfdbfe; }
+        .nav-pill-hint { color: #94a3b8; font-weight: 500; font-size: 12px; }
+
         .nav-row { margin-bottom: 12px; display: flex; align-items: center; flex-wrap: wrap; }
         .nav-row:last-child { margin-bottom: 0; }
-        .nav-label { color: #7f8c8d; font-weight: bold; width: 80px; font-size: 14px; margin-right: 10px; flex-shrink: 0; }
-        
-        .mode-toggle-lbl { margin-right: 15px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 5px; color: #2c3e50; text-decoration: none; padding: 5px 10px; border-radius: 5px; transition: background 0.2s; }
-        .mode-toggle-lbl:hover { background: #f1f3f5; }
-        .mode-toggle-lbl input { cursor: pointer; margin-right: 5px; }
-        
-        .ns-chip { position: relative; display: inline-flex; align-items: center; padding: 6px 12px; background: #f8f9fa; border: 1px solid #e2e8f0; border-radius: 20px; margin: 4px 6px 4px 0; font-size: 13px; color: #475569; text-decoration: none; overflow: hidden; transition: all 0.2s; z-index: 1; }
+        .nav-label { color: #7f8c8d; font-weight: bold; width: 90px; font-size: 14px; margin-right: 10px; flex-shrink: 0; }
+
+        .prog-tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .prog-tab-btn { background: #f8f9fa; border: 1px solid var(--border); color: #2c3e50; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; text-decoration: none; transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px; }
+        .prog-tab-btn:hover { background: #ebf5fb; border-color: var(--primary); }
+        .prog-tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+        .prog-tab-btn.active .ns-chip-count { background: rgba(255,255,255,0.22); color: #fff; }
+        .reset-filters-btn { margin-left: auto; background: #fff5f5; border: 1px solid #fecaca; color: #dc2626; padding: 4px 11px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 700; transition: all 0.15s; display: none; }
+        .reset-filters-btn:hover { background: #fee2e2; }
+
+        .ns-chip { position: relative; display: inline-flex; align-items: center; padding: 6px 12px; background: #f8f9fa; border: 1px solid #e2e8f0; border-radius: 20px; margin: 4px 6px 4px 0; font-size: 13px; color: #475569; text-decoration: none; overflow: hidden; transition: all 0.2s; z-index: 1; cursor: pointer; font-family: inherit; }
         .ns-chip:hover { box-shadow: 0 2px 4px rgba(0,0,0,0.08); transform: translateY(-1px); }
         .ns-chip-bg { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(52, 152, 219, 0.15); z-index: -1; }
         .ns-chip-count { background: rgba(0,0,0,0.06); padding: 2px 6px; border-radius: 10px; font-size: 11px; margin-left: 8px; font-weight: 700; }
+        .vendor-chip.active { background: #ebf5fb; border: 2px solid var(--primary); color: #1d4ed8; font-weight: 700; }
+        .vendor-logo { width: 16px; height: 16px; object-fit: contain; margin-right: 6px; flex-shrink: 0; border-radius: 2px; }
+
+        /* ПАГИНАЦИЯ */
+        .pager-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 16px 0; padding: 10px 16px; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; font-size: 13px; color: #64748b; }
+        .pager-left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+        .pager-size { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #64748b; }
+        .pager-select { padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; color: #334155; font-size: 12px; font-weight: 700; cursor: pointer; }
+        .pager-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .pager-btn { background: #f8f9fa; border: 1px solid #e2e8f0; color: #334155; padding: 5px 11px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; transition: all 0.15s; }
+        .pager-btn:hover:not(:disabled) { background: #ebf5fb; border-color: var(--primary); color: #1d4ed8; }
+        .pager-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+        .pager-btn:disabled { opacity: 0.4; cursor: default; }
+        .pager-ellipsis { padding: 0 4px; color: #94a3b8; }
+        .empty-state { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 40px 20px; text-align: center; color: #94a3b8; font-size: 14px; }
 
         /* ТАБЛИЦЫ */
-        .day-group { margin-bottom: 30px; }
-        .day-header { font-size: 18px; font-weight: bold; margin-bottom: 15px; color: #34495e; border-bottom: 2px solid var(--primary); padding-bottom: 5px; display: inline-block; }
+        .day-group { margin-bottom: 28px; }
+        .day-header { font-size: 18px; font-weight: bold; margin-bottom: 12px; color: #34495e; border-bottom: 2px solid var(--primary); padding-bottom: 5px; display: inline-block; }
         .weekday { color: #95a5a6; font-size: 14px; font-weight: normal; margin-left: 10px; }
-        table { width: 100%; border-collapse: collapse; background: var(--card-bg); border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        .day-cont { color: #94a3b8; font-size: 12px; font-weight: 600; margin-left: 8px; }
+        table { width: 100%; border-collapse: collapse; background: var(--card-bg); border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 16px; }
         th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid var(--border); font-size: 14px; }
         th { background: #f8f9fa; font-size: 12px; text-transform: uppercase; color: #7f8c8d; letter-spacing: 0.5px; font-weight: 600; }
         tr:last-child td { border-bottom: none; }
         tr:hover { background: #fdfefe; }
-        
+
         .col-id { width: 140px; font-family: monospace; font-size: 12px; color: #95a5a6; }
-        .col-dut { width: 200px; font-weight: 600; color: #2c3e50; }
+        .col-dut { width: 220px; font-weight: 600; color: #2c3e50; }
         .col-scenario { font-weight: 500; }
         .col-sec { width: 80px; text-align: center; font-size: 12px; font-weight: bold; }
-        .col-result { font-weight: bold; color: #2c3e50; width: 120px; }
+        .col-result { font-weight: bold; color: #2c3e50; width: 140px; }
         .col-status { width: 40px; text-align: center; font-size: 18px; }
-        .col-actions { width: 120px; text-align: right; }
-        
+        .col-actions { width: 100px; text-align: right; }
+
         .btn { display: inline-block; padding: 6px 12px; border-radius: 4px; text-decoration: none; font-size: 13px; font-weight: 500; transition: background 0.2s; }
         .btn-report { background: var(--primary); color: white; }
         .btn-report:hover { background: #2980b9; }
         .btn-log { background: #95a5a6; color: white; margin-left: 5px; }
         .btn-log:hover { background: #7f8c8d; }
-        
+
         .badge-on { color: #e74c3c; }
         .badge-off { color: #bdc3c7; }
+        .text-muted { color: #94a3b8; font-size: 0.9em; }
 
         /* EXECUTIVE CARD */
-        .summary-card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 40px; border-top: 4px solid #8e44ad; }
+        .summary-card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 24px; border-top: 4px solid #8e44ad; }
         .summary-title { font-size: 18px; font-weight: bold; color: #2c3e50; margin-bottom: 5px; }
         .summary-subtitle { font-size: 13px; color: #7f8c8d; margin-bottom: 15px; }
         .mode-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 15px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+        .mode-tab-sep { display: inline-flex; align-items: center; padding: 0 6px; color: #bdc3c7; font-weight: 800; user-select: none; }
         .mode-tab-btn { background: #f8f9fa; border: 1px solid var(--border); color: #2c3e50; padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; transition: all 0.15s; }
         .mode-tab-btn:hover { background: #ebf5fb; border-color: var(--primary); }
         .mode-tab-btn.active { background: #8e44ad; color: #fff; border-color: #8e44ad; }
@@ -77,7 +126,7 @@
         .summary-table a { color: var(--primary); text-decoration: none; font-family: monospace; font-weight: bold; }
         .summary-table a:hover { text-decoration: underline; }
         .summary-metric { font-size: 14px; color: #2c3e50; }
-        
+
         .rep-ok td { background-color: #eafaf1; }
         .rep-ok .summary-metric { font-weight: 800; color: #1e8449; }
         .rep-warn td { background-color: #fef9e7; }
@@ -96,8 +145,8 @@
         .ns-category-details .summary-table { margin-bottom: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; }
         .ns-category-details[open] .ns-category-summary { border-bottom: 1px solid var(--border); }
 
-        /* GLOBAL DASHBOARD (CSS BARS) */
-        .global-dash { border-top: 4px solid #1abc9c; margin-bottom: 30px; transition: all 0.3s; overflow: hidden; }
+        /* GLOBAL DASHBOARD (скрыт по умолчанию, открывается под пузатыми цифрами при выборе NGFW) */
+        .global-dash { display: none; border-top: 4px solid #1abc9c; margin-bottom: 20px; transition: all 0.3s; overflow: hidden; }
         .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 15px; }
         @media (max-width: 900px) { .dash-grid { grid-template-columns: 1fr; } }
         .dash-col-title { font-size: 15px; font-weight: 700; color: #34495e; text-align: center; margin-bottom: 20px; text-transform: uppercase; letter-spacing: 1px; }
@@ -110,174 +159,785 @@
 </head>
 <body>
     <div class="ns-header">
-        <h1 class="ns-title"><a href="http://10.207.129.23:8080/">NetStorm Load Testing Reports</a></h1>
-        <!-- Заодно можно менять подзаголовок, чтобы было понятнее -->
-        <div class="ns-subtitle">Generated: {{ generated_ts }} | {% if is_dut_page %}DUT Profile{% else %}Complete Testing Analytics{% endif %}</div>
-        
-        <!-- ПРЯЧЕМ ГЛОБАЛЬНУЮ СТАТИСТИКУ НА СТРАНИЦАХ ЖЕЛЕЗОК -->
+        <div class="ns-header-top">
+            <h1 class="ns-title"><a href="index.html">NetStorm Load Testing Reports</a></h1>
+            {% if dut_counts.get('calibration', 0) > 0 %}
+                {% set is_cal = (is_dut_page and active_dut_key == 'calibration') %}
+                <a href="{{ 'index.html' if is_cal else 'dut_calibration.html' }}"
+                class="cal-btn{{ ' active' if is_cal else '' }}"
+                title="{{ 'Вернуться ко всем тестам' if is_cal else 'Калибровочные прогоны стенда (Direct Link)' }}">
+                    ⚡ Calibration <span class="ns-chip-count">{{ dut_counts['calibration'] }}</span>
+                </a>
+            {% endif %}
+        </div>
+        <div class="ns-subtitle">Generated: {{ generated_ts }} | {% if is_dut_page %}DUT Profile: <b>{{ dut_display_map.get(active_dut_key, active_dut_key) }}</b>{% else %}<span id="ns-scope-label">All-Time Testing Statistics</span>{% endif %}</div>
+
         {% if not is_dut_page %}
         <div class="ns-stats-grid">
             <div class="ns-stat-box" style="border-left-color: #3b82f6;">
-                <div class="ns-stat-val">{{ stats.total_runs }}</div>
+                <div class="ns-stat-val" id="stat-total-runs">{{ stats.total_runs }}</div>
                 <div class="ns-stat-lbl">Total Tests</div>
+                <div class="ns-stat-sub">
+                    <span class="st-ok" id="stat-ok" title="Успешные (PASS)">✓ {{ stats.runs_ok }}</span>
+                    <span class="st-fail" id="stat-fail" title="Неуспешные (FAIL / Leakage)">✕ {{ stats.runs_fail }}</span>
+                    <span class="st-deg" id="stat-deg" title="Degraded" style="{{ '' if stats.runs_degraded > 0 else 'display:none;' }}">! {{ stats.runs_degraded }}</span>
+                    <span class="st-none" id="stat-none" title="Без результата / Нет отчёта">○ {{ stats.runs_none }}</span>
+                </div>
+            </div>
+            <div class="ns-stat-box" style="border-left-color: #6366f1;">
+                <div class="ns-stat-val" id="stat-programs">{{ stats.total_programs }}</div>
+                <div class="ns-stat-lbl">Test Programs</div>
+                <div class="ns-stat-sub"><span class="st-prog" id="stat-programs-list">{{ stats.programs_list }}</span></div>
             </div>
             <div class="ns-stat-box" style="border-left-color: #8b5cf6;">
-                <div class="ns-stat-val">{{ stats.total_duration_fmt }}</div>
+                <div class="ns-stat-val" id="stat-duration">{{ stats.total_duration_fmt }}</div>
                 <div class="ns-stat-lbl">Total Execution Time</div>
+                <div class="ns-stat-sub" id="stat-dur-sub" style="display:none;"></div>
             </div>
             <div class="ns-stat-box" style="border-left-color: #10b981;">
-                <div class="ns-stat-val">{{ stats.total_months }}</div>
-                <div class="ns-stat-lbl">Months Active</div>
+                <div class="ns-stat-val" id="stat-period-val">{{ stats.total_months }}</div>
+                <div class="ns-stat-lbl" id="stat-period-lbl">Months Active</div>
+                <div class="ns-stat-sub" id="stat-period-sub"></div>
             </div>
             <div class="ns-stat-box" style="border-left-color: #f59e0b;">
-                <div class="ns-stat-val">{{ stats.total_duts }}</div>
+                <div class="ns-stat-val" id="stat-duts">{{ stats.total_duts }}</div>
                 <div class="ns-stat-lbl">DUT Models</div>
+                <div class="ns-stat-sub" id="stat-duts-sub"></div>
             </div>
             <div class="ns-stat-box" style="border-left-color: #ec4899;">
-                <div class="ns-stat-val">{{ stats.total_vendors }}</div>
-                <div class="ns-stat-lbl">Vendors</div>
+                <div class="ns-stat-val" id="stat-vendors">{{ stats.total_vendors }}</div>
+                <div class="ns-stat-lbl" id="stat-vendors-lbl">Vendors</div>
+                <div class="ns-stat-sub" id="stat-vendors-sub"></div>
             </div>
             <div class="ns-stat-box" style="border-left-color: #06b6d4;">
-                <div class="ns-stat-val">{{ stats.max_dut_tests }}</div>
-                <div class="ns-stat-lbl">Max ({{ stats.max_dut_name }})</div>
+                <div class="ns-stat-val" id="stat-max-val">{{ stats.max_dut_tests }}</div>
+                <div class="ns-stat-lbl" id="stat-max-lbl">Max ({{ stats.max_dut_name }})</div>
+                <div class="ns-stat-sub" id="stat-max-sub"></div>
             </div>
         </div>
         {% endif %}
     </div>
 
-    <!-- Навигация -->
-    <div class="nav-menu">
-        <div class="nav-row">
-            <span class="nav-label">Программа:</span> 
-            <a href="{{ link_ngfw }}#ngfw" class="mode-toggle-lbl"><input type="radio" name="global_type" value="ngfw" {{ 'checked' if chk_ngfw else '' }}> 🛡️ NGFW</a>
-            <a href="{{ link_ddos }}#anti-ddos" class="mode-toggle-lbl"><input type="radio" name="global_type" value="anti-ddos" {{ 'checked' if chk_ddos else '' }}> 🌊 Anti-DDoS</a>
-        </div>
-        <div class="nav-row">
-            <span class="nav-label">По дате:</span>
-            {% for m in sorted_months %}
-                {% set link = 'index.html' if loop.first else 'archive_' ~ m|replace('-', '_') ~ '.html' %}
-                {% set count = month_counts[m] %}
-                {% if count < 10 %}
-                    {% set bg = "background: #f8f9fa; border-color: #e2e8f0; color: #475569;" %}
-                    {% set c_style = "background: #e2e8f0; color: #64748b;" %}
-                {% else %}
-                    {% set ratio = (count / stats.max_m_count) ** 0.5 %}
-                    {% set hue = (120 * (1 - ratio))|int %}
-                    {% set bg = "background: hsla(" ~ hue ~ ", 80%, 50%, 0.15); border-color: hsla(" ~ hue ~ ", 70%, 50%, 0.3); color: hsla(" ~ hue ~ ", 90%, 25%, 1);" %}
-                    {% set c_style = "background: hsla(" ~ hue ~ ", 80%, 50%, 0.25); color: hsla(" ~ hue ~ ", 90%, 20%, 1);" %}
-                {% endif %}
-                {% set active_border = "border: 2px solid hsla(" ~ hue ~ ", 80%, 40%, 1);" if (count >= 10 and m == active_page_key) else ("border: 2px solid #3b82f6;" if m == active_page_key else "") %}
-                <a href="{{ link }}" class="ns-chip" style="{{ bg }} {{ active_border }}">{{ m }} <span class="ns-chip-count" style="{{ c_style }}">{{ count }}</span></a>
-            {% endfor %}
-        </div>
-        <div class="nav-row">
-            <span class="nav-label">По DUT:</span>
-            {% if sorted_duts %}
-                {% for d_key in sorted_duts %}
-                    {% if d_key != 'calibration' %}
-                        {% set count = dut_counts[d_key] %}
-                        {% set percent = ((count / stats.max_dut_count) * 100)|int %}
-                        {% set active_cls = " border: 2px solid #3b82f6;" if d_key == active_page_key else "" %}
-                        <a href="dut_{{ d_key }}.html" class="ns-chip dut-chip type-{{ dut_type_map.get(d_key, 'ngfw') }}" style="{{ active_cls }}">
-                            <div class="ns-chip-bg" style="width: {{ percent }}%;"></div>
-                            {{ dut_display_map[d_key] }} <span class="ns-chip-count">{{ count }}</span>
-                        </a>
-                    {% endif %}
-                {% endfor %}
-            {% else %}
-                <span style="color: #bdc3c7;">Нет данных оборудования</span>
-            {% endif %}
-        </div>
-    </div>
-
-    <!-- Глобальный дашборд (графики) показывается, только если он передан -->
     {% if global_dashboard_html %}
         {{ global_dashboard_html|safe }}
     {% endif %}
 
-    <!-- Сводка по железу (только на страницах DUT) -->
+    <!-- Навигация (свёрнута по умолчанию, состояние хранится в localStorage) -->
+    <details id="nav-accordion" class="nav-accordion">
+        <summary class="nav-accordion-summary">
+            <span>Фильтры</span>
+            <span id="nav-active-pills" class="nav-active-pills"></span>
+            <button type="button" id="reset-filters-btn" class="reset-filters-btn" onclick="event.preventDefault(); event.stopPropagation(); resetFilters();">✕ Сбросить</button>
+        </summary>
+        <div class="nav-accordion-body">
+            <div class="nav-row" id="nav-row-program">
+                <span class="nav-label">ПМИ:</span>
+                <div class="prog-tabs">
+                    {% for p in programs_list %}
+                        <button type="button" class="prog-tab-btn" data-program="{{ p.key }}" onclick="toggleProgram('{{ p.key }}')">
+                            {{ p.icon }} {{ p.label }} <span class="ns-chip-count">0</span>
+                        </button>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="nav-row" id="nav-row-vendor">
+                <span class="nav-label">Вендор:</span>
+                {% for v_key in sorted_vendors %}
+                    <button type="button" class="ns-chip vendor-chip" data-vendor="{{ v_key }}" onclick="toggleVendor('{{ v_key }}')">
+                        {% if vendor_logo_map.get(v_key) %}
+                            <img src="{{ vendor_logo_map[v_key] }}" alt="" class="vendor-logo">
+                        {% endif %}
+                        {{ vendor_display_map[v_key] }} <span class="ns-chip-count">0</span>
+                    </button>
+                {% endfor %}
+            </div>
+            <div class="nav-row" id="nav-row-dut">
+                <span class="nav-label">DUT:</span>
+                {% if sorted_duts %}
+                    {% for d_key in sorted_duts %}
+                        {% if d_key != 'calibration' %}
+                            {% set count = dut_counts[d_key] %}
+                            {% set percent = ((count / stats.max_dut_count) * 100)|int %}
+                            {% set is_this_dut = (is_dut_page and d_key == active_dut_key) %}
+                            {% set active_cls = " border: 2px solid #3b82f6; font-weight: 700;" if is_this_dut else "" %}
+                            <a href="{{ 'index.html' if is_this_dut else 'dut_' ~ d_key ~ '.html' }}"
+                               title="{{ 'Снять выбор DUT (вернуться ко всем тестам)' if is_this_dut else '' }}"
+                               class="ns-chip dut-chip"
+                               data-dut="{{ d_key }}"
+                               data-type="{{ dut_type_map.get(d_key, 'ngfw') }}"
+                               data-vendor="{{ dut_vendor_map.get(d_key, '') }}"
+                               data-count="{{ count }}"
+                               style="{{ active_cls }}">
+                                <div class="ns-chip-bg" style="width: {{ percent }}%;"></div>
+                                {{ dut_display_map[d_key] }} <span class="ns-chip-count">{{ count }}</span>
+                            </a>
+                        {% endif %}
+                    {% endfor %}
+                {% else %}
+                    <span style="color: #bdc3c7;">Нет данных оборудования</span>
+                {% endif %}
+            </div>
+            <div class="nav-row" id="nav-row-month">
+                <span class="nav-label">Месяц:</span>
+                {% for m in sorted_months %}
+                    <button type="button" class="ns-chip month-chip" data-month="{{ m }}" onclick="toggleMonth('{{ m }}')">
+                        {{ m }} <span class="ns-chip-count">{{ month_counts[m] }}</span>
+                    </button>
+                {% endfor %}
+            </div>
+        </div>
+    </details>
+
     {% if is_dut_page %}
         {{ dut_summary_html|safe }}
     {% endif %}
-    
-    <!-- Таблицы тестов -->
-    {% for day in sorted_days %}
-        <div class="day-group">
-            <div class="day-header">{{ day_groups[day][0].day_label }} <span class="weekday">{{ day_groups[day][0].weekday }}</span></div>
-            <table>
-                <thead>
-                    <tr>
-                        <th class="col-id">Session ID</th>
-                        <th class="col-dut">DUT</th>
-                        <th class="col-status">St</th>
-                        <th class="col-scenario">Scenario</th>
-                        <th class="col-sec">IPS/AV</th>
-                        <th class="col-result">Validated Result</th>
-                        <th class="col-actions">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for run in day_groups[day] %}
-                        <tr class="test-row type-{{ run.meta.get('type', 'ngfw') }}">
-                            <td class="col-id">{{ run.dir_name }}</td>
-                            <td class="col-dut">{{ run.meta.dut_name }}</td>
-                            <td class="col-status" title="{{ run.meta.status_text }}">{{ run.meta.status_icon }}</td>
-                            <td class="col-scenario">{{ run.meta.scenario_name|safe }}</td>
-                            <td class="col-sec">{{ run.meta.sec_badge|safe }}</td>
-                            <td class="col-result">{{ run.meta.main_metric }}</td>
-                            <td class="col-actions">
-                                {% for lnk in run.links %}
-                                    <a href="{{ lnk.path }}" class="btn {{ lnk.style }}" target="_blank">{{ lnk.icon }}</a>
-                                {% endfor %}
-                            </td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    {% endfor %}
-    
+
+    <div id="pager-top" class="pager-bar" style="display:none;"></div>
+    <div id="runs-container"></div>
+    <div id="pager-bottom" class="pager-bar" style="display:none;"></div>
+
+    <script src="runs_data.js?v={{ build_ts }}"></script>
     <script>
-        function toggleGlobalMode(forceMode = null) {
-            let isDdos = false;
-            let ngfwRadio = document.querySelector('input[name="global_type"][value="ngfw"]');
-            let ddosRadio = document.querySelector('input[name="global_type"][value="anti-ddos"]');
-            
-            if (forceMode === 'anti-ddos' && ddosRadio) {
-                ddosRadio.checked = true;
-                isDdos = true;
-            } else if (forceMode === 'ngfw' && ngfwRadio) {
-                ngfwRadio.checked = true;
-                isDdos = false;
-            } else if (ddosRadio) {
-                isDdos = ddosRadio.checked;
+        const ALL_RUNS = window.NETSTORM_RUNS || [];
+        const PROG_LABELS = {{ prog_labels_json|safe }};
+        const VENDOR_LOGOS = {{ vendor_logo_map | tojson }};
+        const VENDOR_NAMES = {{ vendor_display_map | tojson }};
+        const IS_DUT_PAGE = {{ 'true' if is_dut_page else 'false' }};
+        const ACTIVE_DUT_KEY = "{{ active_dut_key }}";
+        const ACTIVE_DUT_NAME = {{ dut_display_map.get(active_dut_key, active_dut_key) | tojson }};
+
+        const PAGE_SIZE_OPTIONS = [50, 100, 200];
+        const LS_PAGE_SIZE_KEY = 'netstorm_page_size';
+        const LS_FILTERS_OPEN_KEY = 'netstorm_filters_open';
+
+        let pageSize = (() => {
+            try {
+                const saved = parseInt(localStorage.getItem(LS_PAGE_SIZE_KEY), 10);
+                if (PAGE_SIZE_OPTIONS.includes(saved)) return saved;
+            } catch (e) {}
+            return 50;
+        })();
+
+        let state = { program: "", vendor: "", month: "", page: 1 };
+
+        function escHtml(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function formatHumanDuration(totalSec) {
+            if (!totalSec || totalSec <= 0) return '0h';
+            const mo = Math.floor(totalSec / (86400 * 30));
+            const rem = totalSec % (86400 * 30);
+            const d = Math.floor(rem / 86400);
+            const h = Math.floor((rem % 86400) / 3600);
+            const m = Math.floor((rem % 3600) / 60);
+            const parts = [];
+            if (mo > 0) parts.push(`${mo}mo`);
+            if (d > 0) parts.push(`${d}d`);
+            if (h > 0) parts.push(`${h}h`);
+            if (!parts.length) parts.push(m > 0 ? `${m}m` : '0h');
+            return parts.join(' ');
+        }
+
+        function formatAvgDuration(avgSec) {
+            if (!avgSec || avgSec <= 0) return '';
+            if (avgSec < 60) return `avg ~${Math.round(avgSec)}s / test`;
+            const mins = Math.round(avgSec / 60);
+            if (mins < 60) return `avg ~${mins}m / test`;
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            return m > 0 ? `avg ~${h}h ${m}m / test` : `avg ~${h}h / test`;
+        }
+
+        function initFiltersAccordion() {
+            const acc = document.getElementById('nav-accordion');
+            if (!acc) return;
+            try {
+                acc.open = (localStorage.getItem(LS_FILTERS_OPEN_KEY) === '1');
+            } catch (e) {
+                acc.open = false;
             }
-            
-            document.querySelectorAll('.test-row').forEach(row => {
-                if (isDdos) {
-                    row.style.display = row.classList.contains('type-anti-ddos') ? '' : 'none';
+            acc.addEventListener('toggle', () => {
+                try {
+                    localStorage.setItem(LS_FILTERS_OPEN_KEY, acc.open ? '1' : '0');
+                } catch (e) {}
+            });
+        }
+
+        function parseHash() {
+            state = { program: "", vendor: "", month: "", page: 1 };
+            const raw = window.location.hash.replace(/^#/, '');
+            if (!raw) return;
+            raw.split('&').forEach(part => {
+                if (part === 'ngfw' || part === 'anti-ddos') state.program = part;
+                else if (part.startsWith('program=')) state.program = decodeURIComponent(part.slice(8));
+                else if (part.startsWith('vendor=')) state.vendor = decodeURIComponent(part.slice(7));
+                else if (part.startsWith('month=')) state.month = decodeURIComponent(part.slice(6));
+                else if (part.startsWith('page=')) state.page = Math.max(1, parseInt(part.slice(5), 10) || 1);
+            });
+        }
+
+        function buildHash(st) {
+            const parts = [];
+            if (!IS_DUT_PAGE && st.program) parts.push(`program=${encodeURIComponent(st.program)}`);
+            if (!IS_DUT_PAGE && st.vendor) parts.push(`vendor=${encodeURIComponent(st.vendor)}`);
+            if (st.month) parts.push(`month=${encodeURIComponent(st.month)}`);
+            if (st.page > 1) parts.push(`page=${st.page}`);
+            return parts.length ? '#' + parts.join('&') : '';
+        }
+
+        function syncUrl() {
+            const h = buildHash(state);
+            const cleanPath = window.location.pathname + window.location.search + h;
+            history.replaceState(null, '', cleanPath);
+        }
+
+        function toggleProgram(pKey) {
+            if (IS_DUT_PAGE) {
+                window.location.href = `index.html#program=${encodeURIComponent(pKey)}`;
+                return;
+            }
+            state.program = (state.program === pKey) ? '' : pKey;
+            state.page = 1;
+            renderAll();
+        }
+
+        function toggleVendor(vKey) {
+            if (IS_DUT_PAGE) {
+                window.location.href = `index.html#vendor=${encodeURIComponent(vKey)}`;
+                return;
+            }
+            state.vendor = (state.vendor === vKey) ? '' : vKey;
+            state.page = 1;
+            renderAll();
+        }
+
+        function toggleMonth(mKey) {
+            state.month = (state.month === mKey) ? '' : mKey;
+            state.page = 1;
+            renderAll();
+        }
+
+        function resetFilters() {
+            if (IS_DUT_PAGE) {
+                window.location.href = 'index.html';
+                return;
+            }
+            state = { program: "", vendor: "", month: "", page: 1 };
+            renderAll();
+        }
+
+        function changePageSize(val) {
+            const parsed = parseInt(val, 10);
+            if (!PAGE_SIZE_OPTIONS.includes(parsed)) return;
+            pageSize = parsed;
+            try { localStorage.setItem(LS_PAGE_SIZE_KEY, String(pageSize)); } catch (e) {}
+            state.page = 1;
+            syncUrl();
+            renderTableAndPagers(getFilteredRuns());
+        }
+
+        function goToPage(p) {
+            state.page = p;
+            syncUrl();
+            renderTableAndPagers(getFilteredRuns());
+            const topEl = document.getElementById('pager-top');
+            if (topEl) topEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function getFilteredRuns() {
+            if (IS_DUT_PAGE) {
+                return ALL_RUNS.filter(r => {
+                    if (r.dk !== ACTIVE_DUT_KEY) return false;
+                    if (state.month && r.m !== state.month) return false;
+                    return true;
+                });
+            }
+            return ALL_RUNS.filter(r => {
+                if (state.program && r.t !== state.program) return false;
+                if (state.vendor && r.vk !== state.vendor) return false;
+                if (state.month && r.m !== state.month) return false;
+                return true;
+            });
+        }
+
+        function paintMonthChips(monthCounts) {
+            const monthChips = Array.from(document.querySelectorAll('.month-chip'));
+            const maxMonthCnt = Math.max(1, ...monthChips.map(c => monthCounts[c.dataset.month] || 0));
+
+            monthChips.forEach(chip => {
+                const m = chip.dataset.month;
+                const cnt = monthCounts[m] || 0;
+                if (cnt <= 0) {
+                    chip.style.display = 'none';
+                    return;
+                }
+                chip.style.display = 'inline-flex';
+                const badge = chip.querySelector('.ns-chip-count');
+                if (badge) badge.textContent = cnt;
+
+                const isActive = (state.month === m);
+                if (cnt < 10) {
+                    chip.style.background = '#f8f9fa';
+                    chip.style.border = isActive ? '2px solid #3b82f6' : '1px solid #e2e8f0';
+                    chip.style.color = '#475569';
+                    if (badge) { badge.style.background = '#e2e8f0'; badge.style.color = '#64748b'; }
                 } else {
-                    row.style.display = row.classList.contains('type-ngfw') ? '' : 'none';
+                    const ratio = Math.sqrt(cnt / maxMonthCnt);
+                    const hue = Math.floor(120 * (1 - ratio));
+                    chip.style.background = `hsla(${hue}, 80%, 50%, 0.15)`;
+                    chip.style.border = isActive ? `2px solid hsla(${hue}, 80%, 40%, 1)` : `1px solid hsla(${hue}, 70%, 50%, 0.3)`;
+                    chip.style.color = `hsla(${hue}, 90%, 25%, 1)`;
+                    if (badge) { badge.style.background = `hsla(${hue}, 80%, 50%, 0.25)`; badge.style.color = `hsla(${hue}, 90%, 20%, 1)`; }
                 }
             });
+        }
 
+        function updateNavChips() {
+            if (IS_DUT_PAGE) {
+                const dutRuns = ALL_RUNS.filter(r => r.dk === ACTIVE_DUT_KEY);
+                const dutProgCounts = {};
+                const dutVendorCounts = {};
+                const dutMonthCounts = {};
+                dutRuns.forEach(r => {
+                    dutProgCounts[r.t] = (dutProgCounts[r.t] || 0) + 1;
+                    if (r.vk) dutVendorCounts[r.vk] = (dutVendorCounts[r.vk] || 0) + 1;
+                    dutMonthCounts[r.m] = (dutMonthCounts[r.m] || 0) + 1;
+                });
+
+                // ПМИ: показываем только программы этого DUT
+                document.querySelectorAll('.prog-tab-btn').forEach(btn => {
+                    const p = btn.dataset.program;
+                    const cnt = dutProgCounts[p] || 0;
+                    btn.style.display = cnt > 0 ? 'inline-flex' : 'none';
+                    btn.classList.toggle('active', cnt > 0);
+                    const badge = btn.querySelector('.ns-chip-count');
+                    if (badge) badge.textContent = cnt;
+                });
+
+                // Вендор: показываем только вендора этого DUT (если calibration — скрываем строку)
+                const activeVendors = Object.keys(dutVendorCounts);
+                const vendorRow = document.getElementById('nav-row-vendor');
+                if (vendorRow) vendorRow.style.display = activeVendors.length > 0 ? 'flex' : 'none';
+                document.querySelectorAll('.vendor-chip').forEach(chip => {
+                    const v = chip.dataset.vendor;
+                    const cnt = dutVendorCounts[v] || 0;
+                    chip.style.display = cnt > 0 ? 'inline-flex' : 'none';
+                    chip.classList.toggle('active', cnt > 0);
+                    const badge = chip.querySelector('.ns-chip-count');
+                    if (badge) badge.textContent = cnt;
+                });
+
+                // DUT: показываем модели того же вендора и программы
+                const activeProgs = new Set(Object.keys(dutProgCounts));
+                const activeVendorSet = new Set(activeVendors);
+                const siblingDutCounts = {};
+                ALL_RUNS.forEach(r => {
+                    if (!r.dk || r.dk === 'calibration') return;
+                    if (activeProgs.size && !activeProgs.has(r.t)) return;
+                    if (activeVendorSet.size && !activeVendorSet.has(r.vk)) return;
+                    siblingDutCounts[r.dk] = (siblingDutCounts[r.dk] || 0) + 1;
+                });
+
+                const visibleDuts = [];
+                document.querySelectorAll('.dut-chip').forEach(chip => {
+                    const dk = chip.dataset.dut;
+                    const cnt = siblingDutCounts[dk] || 0;
+                    if (cnt > 0 || dk === ACTIVE_DUT_KEY) {
+                        chip.style.display = 'inline-flex';
+                        const badge = chip.querySelector('.ns-chip-count');
+                        if (badge) badge.textContent = cnt;
+                        visibleDuts.push({ chip, cnt });
+                    } else {
+                        chip.style.display = 'none';
+                    }
+                });
+                const dutRow = document.getElementById('nav-row-dut');
+                if (dutRow) dutRow.style.display = visibleDuts.length > 0 ? 'flex' : 'none';
+                const maxDut = Math.max(1, ...visibleDuts.map(x => x.cnt));
+                visibleDuts.forEach(({ chip, cnt }) => {
+                    const bg = chip.querySelector('.ns-chip-bg');
+                    if (bg) bg.style.width = `${Math.floor((cnt / maxDut) * 100)}%`;
+                });
+
+                // Месяцы: только месяцы этого DUT (фильтруют таблицу DUT прямо на месте)
+                if (state.month && !dutMonthCounts[state.month]) state.month = '';
+                paintMonthChips(dutMonthCounts);
+
+                const pillsEl = document.getElementById('nav-active-pills');
+                if (pillsEl) {
+                    const pills = [`<span class="nav-pill">DUT: ${escHtml(ACTIVE_DUT_NAME)}</span>`];
+                    if (state.month) pills.push(`<span class="nav-pill">${escHtml(state.month)}</span>`);
+                    pillsEl.innerHTML = pills.join('');
+                }
+                const resetBtn = document.getElementById('reset-filters-btn');
+                if (resetBtn) resetBtn.style.display = 'inline-flex';
+                return;
+            }
+
+            // ГЛАВНАЯ СТРАНИЦА
+            const progCounts = {};
+            ALL_RUNS.forEach(r => { progCounts[r.t] = (progCounts[r.t] || 0) + 1; });
+
+            document.querySelectorAll('.prog-tab-btn').forEach(btn => {
+                const p = btn.dataset.program;
+                btn.style.display = 'inline-flex';
+                btn.classList.toggle('active', state.program === p);
+                const badge = btn.querySelector('.ns-chip-count');
+                if (badge) badge.textContent = progCounts[p] || 0;
+            });
+
+            // Вендоры зависят от выбранной программы
+            const runsByProg = state.program ? ALL_RUNS.filter(r => r.t === state.program) : ALL_RUNS;
+            const vendorCounts = {};
+            runsByProg.forEach(r => { if (r.vk) vendorCounts[r.vk] = (vendorCounts[r.vk] || 0) + 1; });
+            if (state.vendor && !vendorCounts[state.vendor]) state.vendor = '';
+
+            document.querySelectorAll('.vendor-chip').forEach(chip => {
+                const v = chip.dataset.vendor;
+                const cnt = vendorCounts[v] || 0;
+                chip.style.display = cnt > 0 ? 'inline-flex' : 'none';
+                chip.classList.toggle('active', state.vendor === v);
+                const badge = chip.querySelector('.ns-chip-count');
+                if (badge) badge.textContent = cnt;
+            });
+
+            // Месяцы зависят от (программа + вендор)
+            const runsByProgVendor = runsByProg.filter(r => !state.vendor || r.vk === state.vendor);
+            const monthCounts = {};
+            runsByProgVendor.forEach(r => { monthCounts[r.m] = (monthCounts[r.m] || 0) + 1; });
+            if (state.month && !monthCounts[state.month]) state.month = '';
+            paintMonthChips(monthCounts);
+
+            // DUT зависят от (программа + вендор + месяц) — и заливка от локального максимума
+            const runsForDuts = runsByProgVendor.filter(r => !state.month || r.m === state.month);
+            const dutCounts = {};
+            runsForDuts.forEach(r => { if (r.dk && r.dk !== 'calibration') dutCounts[r.dk] = (dutCounts[r.dk] || 0) + 1; });
+
+            const visibleDuts = [];
             document.querySelectorAll('.dut-chip').forEach(chip => {
-                if (isDdos) {
-                    chip.style.display = chip.classList.contains('type-anti-ddos') ? 'inline-flex' : 'none';
+                const dk = chip.dataset.dut;
+                const cnt = dutCounts[dk] || 0;
+                if (cnt > 0) {
+                    chip.style.display = 'inline-flex';
+                    const badge = chip.querySelector('.ns-chip-count');
+                    if (badge) badge.textContent = cnt;
+                    visibleDuts.push({ chip, cnt });
                 } else {
-                    chip.style.display = chip.classList.contains('type-ngfw') ? 'inline-flex' : 'none';
+                    chip.style.display = 'none';
                 }
             });
-            
-            document.querySelectorAll('.day-group').forEach(group => {
-                const hasVisibleTests = Array.from(group.querySelectorAll('.test-row')).some(row => row.style.display !== 'none');
-                group.style.display = hasVisibleTests ? '' : 'none';
+            const maxDut = Math.max(1, ...visibleDuts.map(x => x.cnt));
+            visibleDuts.forEach(({ chip, cnt }) => {
+                const bg = chip.querySelector('.ns-chip-bg');
+                if (bg) bg.style.width = `${Math.floor((cnt / maxDut) * 100)}%`;
             });
 
+            // Бейджи активных фильтров в заголовке свёрнутого аккордеона
+            const pillsEl = document.getElementById('nav-active-pills');
+            if (pillsEl) {
+                const pills = [];
+                if (state.program) pills.push(`<span class="nav-pill">${escHtml(PROG_LABELS[state.program] || state.program.toUpperCase())}</span>`);
+                if (state.vendor) pills.push(`<span class="nav-pill">${escHtml(VENDOR_NAMES[state.vendor] || state.vendor)}</span>`);
+                if (state.month) pills.push(`<span class="nav-pill">${escHtml(state.month)}</span>`);
+                pillsEl.innerHTML = pills.length ? pills.join('') : '<span class="nav-pill-hint">(все тесты)</span>';
+            }
+
+            const resetBtn = document.getElementById('reset-filters-btn');
+            if (resetBtn) {
+                const hasFilter = Boolean(state.program || state.vendor || state.month);
+                resetBtn.style.display = hasFilter ? 'inline-flex' : 'none';
+            }
+
+            // NDR Benchmark показываем под пузатыми цифрами только при выборе программы NGFW (без узких фильтров)
             const dash = document.querySelector('.global-dash');
             if (dash) {
-                dash.style.display = isDdos ? 'none' : 'block';
+                const showDash = (state.program === 'ngfw') && !state.vendor && !state.month;
+                dash.style.display = showDash ? 'block' : 'none';
             }
+        }
+
+        function updateStatsBar(filtered) {
+            const elTotal = document.getElementById('stat-total-runs');
+            if (!elTotal) return;
+
+            let ok = 0, fail = 0, deg = 0, none = 0, dur = 0;
+            const progs = new Set(), months = new Set(), days = new Set();
+            const vendorCounts = {};
+            const dutCounts = {}, dutDisp = {}, dutProgMap = {}, ipsDuts = new Set();
+
+            filtered.forEach(r => {
+                if (r.st === 'ok') ok++;
+                else if (r.st === 'fail') fail++;
+                else if (r.st === 'deg') deg++;
+                else none++;
+                dur += r.dur;
+                progs.add(r.t);
+                months.add(r.m);
+                days.add(r.day);
+                if (r.vk) vendorCounts[r.vk] = (vendorCounts[r.vk] || 0) + 1;
+                if (r.dk && r.dk !== 'calibration') {
+                    dutCounts[r.dk] = (dutCounts[r.dk] || 0) + 1;
+                    dutDisp[r.dk] = r.dd || r.dk;
+                    dutProgMap[r.dk] = r.t;
+                    if (r.sec && r.sec.includes('ON')) ipsDuts.add(r.dk);
+                }
+            });
+
+            elTotal.textContent = filtered.length;
+            document.getElementById('stat-ok').textContent = `✓ ${ok}`;
+            document.getElementById('stat-fail').textContent = `✕ ${fail}`;
+            const elDeg = document.getElementById('stat-deg');
+            elDeg.textContent = `! ${deg}`;
+            elDeg.style.display = deg > 0 ? '' : 'none';
+            document.getElementById('stat-none').textContent = `○ ${none}`;
+
+            const progNames = Array.from(progs).map(p => PROG_LABELS[p] || p.toUpperCase());
+            document.getElementById('stat-programs').textContent = progs.size;
+            document.getElementById('stat-programs-list').textContent = progNames.join(' · ') || '—';
+
+            // Execution Time: подстрока avg только если значение меньше месяца (не переносится)
+            const durFmt = formatHumanDuration(dur);
+            document.getElementById('stat-duration').textContent = durFmt;
+            const durSub = document.getElementById('stat-dur-sub');
+            if (durSub) {
+                if (!durFmt.includes('mo') && filtered.length > 0 && dur > 0) {
+                    durSub.textContent = formatAvgDuration(dur / filtered.length);
+                    durSub.style.display = 'flex';
+                } else {
+                    durSub.style.display = 'none';
+                }
+            }
+
+            // Months Active / Days Active + подстрока
+            const periodSub = document.getElementById('stat-period-sub');
+            if (state.month) {
+                document.getElementById('stat-period-val').textContent = days.size;
+                document.getElementById('stat-period-lbl').textContent = 'Days Active';
+                if (periodSub) {
+                    const perDay = days.size > 0 ? (filtered.length / days.size) : 0;
+                    const perDayTxt = perDay >= 10 ? Math.round(perDay) : perDay.toFixed(1);
+                    periodSub.textContent = days.size > 0 ? `~${perDayTxt} tests / day` : '';
+                    periodSub.title = '';
+                }
+            } else {
+                document.getElementById('stat-period-val').textContent = months.size;
+                document.getElementById('stat-period-lbl').textContent = 'Months Active';
+                if (periodSub) {
+                    const sortedM = Array.from(months).sort();
+                    periodSub.textContent = days.size > 0 ? `${days.size} active test days` : '';
+                    periodSub.title = sortedM.length >= 2
+                        ? `${sortedM[0]} — ${sortedM[sortedM.length - 1]}`
+                        : (sortedM[0] || '');
+                }
+            }
+
+            // DUT Models + разбивка по программам (или по IPS, если выбрана одна программа)
+            const dutKeys = Object.keys(dutCounts);
+            document.getElementById('stat-duts').textContent = dutKeys.length;
+            const dutsSub = document.getElementById('stat-duts-sub');
+            if (dutsSub) {
+                const dutsByProg = {};
+                dutKeys.forEach(dk => {
+                    const p = dutProgMap[dk] || 'ngfw';
+                    dutsByProg[p] = (dutsByProg[p] || 0) + 1;
+                });
+                const progEntries = Object.entries(dutsByProg);
+                if (progEntries.length > 1) {
+                    dutsSub.textContent = progEntries
+                        .map(([p, c]) => `${c} ${PROG_LABELS[p] || p.toUpperCase()}`)
+                        .join(' · ');
+                } else if (ipsDuts.size > 0) {
+                    dutsSub.textContent = `${ipsDuts.size} with ☣️ IPS`;
+                } else {
+                    dutsSub.textContent = '';
+                }
+            }
+
+            // Vendors: если выбран вендор (или остался ровно 1 вендор) — крупный логотип вместо цифры "1"
+            const rankedVendors = Object.entries(vendorCounts).sort((a, b) => b[1] - a[1]);
+            const vendorsVal = document.getElementById('stat-vendors');
+            const vendorsLbl = document.getElementById('stat-vendors-lbl');
+            const vendorsSub = document.getElementById('stat-vendors-sub');
+            const singleVendorKey = state.vendor || (rankedVendors.length === 1 ? rankedVendors[0][0] : '');
+
+            if (singleVendorKey) {
+                const vName = VENDOR_NAMES[singleVendorKey] || singleVendorKey;
+                const vLogo = VENDOR_LOGOS[singleVendorKey];
+                if (vLogo) {
+                    vendorsVal.innerHTML = `<img src="${escHtml(vLogo)}" alt="${escHtml(vName)}" title="${escHtml(vName)}" class="stat-vendor-logo-lg">`;
+                } else {
+                    vendorsVal.textContent = '1';
+                }
+                if (vendorsLbl) vendorsLbl.textContent = 'Vendor';
+                if (vendorsSub) vendorsSub.innerHTML = `<span class="stat-vendor-name-lg">${escHtml(vName)}</span>`;
+            } else {
+                vendorsVal.textContent = rankedVendors.length;
+                if (vendorsLbl) vendorsLbl.textContent = 'Vendors';
+                if (vendorsSub) {
+                    const top3 = rankedVendors.slice(0, 3);
+                    const rest = rankedVendors.slice(3);
+                    let html = top3.map(([vk, cnt]) => {
+                        const name = VENDOR_NAMES[vk] || vk;
+                        const logo = VENDOR_LOGOS[vk];
+                        if (logo) {
+                            return `<img src="${escHtml(logo)}" alt="${escHtml(name)}" title="${escHtml(name)}: ${cnt} tests" class="stat-vendor-logo">`;
+                        }
+                        return `<span class="stat-vendor-tag" title="${escHtml(name)}: ${cnt} tests">${escHtml(name)}</span>`;
+                    }).join('');
+                    if (rest.length > 0) {
+                        const restTitle = rest.map(([vk, cnt]) => `${VENDOR_NAMES[vk] || vk}: ${cnt}`).join(', ');
+                        html += `<span class="st-more" title="${escHtml(restTitle)}">+${rest.length}</span>`;
+                    }
+                    vendorsSub.innerHTML = html;
+                }
+            }
+
+            // Max DUT + второе место мелким шрифтом
+            const rankedDuts = Object.entries(dutCounts).sort((a, b) => b[1] - a[1]);
+            const topDut = rankedDuts[0] || null;
+            const secondDut = rankedDuts[1] || null;
+            document.getElementById('stat-max-val').textContent = topDut ? topDut[1] : 0;
+            document.getElementById('stat-max-lbl').textContent = `Max (${topDut ? dutDisp[topDut[0]] : 'None'})`;
+            const maxSub = document.getElementById('stat-max-sub');
+            if (maxSub) {
+                if (secondDut) {
+                    maxSub.textContent = `#2: ${dutDisp[secondDut[0]]} (${secondDut[1]})`;
+                    maxSub.style.display = 'flex';
+                } else {
+                    maxSub.textContent = '';
+                    maxSub.style.display = 'none';
+                }
+            }
+
+            const scopeEl = document.getElementById('ns-scope-label');
+            if (scopeEl) {
+                const scopeParts = [];
+                if (state.program) scopeParts.push(PROG_LABELS[state.program] || state.program.toUpperCase());
+                if (state.vendor) scopeParts.push(VENDOR_NAMES[state.vendor] || state.vendor);
+                if (state.month) scopeParts.push(state.month);
+                scopeEl.textContent = scopeParts.length ? `Filtered: ${scopeParts.join(' / ')}` : 'All-Time Testing Statistics';
+            }
+        }
+
+        function buildPagerHtml(total, page, totalPages, startIdx, endIdx) {
+            const opts = PAGE_SIZE_OPTIONS.map(n =>
+                `<option value="${n}"${n === pageSize ? ' selected' : ''}>${n}</option>`
+            ).join('');
+            const left = `<div class="pager-left">
+                <span>Показано <b>${startIdx + 1}–${endIdx}</b> из <b>${total}</b> тестов (стр. ${page} из ${totalPages})</span>
+                <label class="pager-size">На странице: <select class="pager-select" onchange="changePageSize(this.value)">${opts}</select></label>
+            </div>`;
+            if (totalPages <= 1) return left;
+
+            const pages = [];
+            const addPage = p => { if (!pages.includes(p)) pages.push(p); };
+            addPage(1);
+            for (let p = Math.max(2, page - 2); p <= Math.min(totalPages - 1, page + 2); p++) addPage(p);
+            addPage(totalPages);
+            pages.sort((a, b) => a - b);
+
+            let btns = `<button type="button" class="pager-btn" ${page <= 1 ? 'disabled' : ''} onclick="goToPage(${page - 1})">← Назад</button>`;
+            let prev = 0;
+            pages.forEach(p => {
+                if (prev && p - prev > 1) btns += '<span class="pager-ellipsis">…</span>';
+                btns += `<button type="button" class="pager-btn${p === page ? ' active' : ''}" onclick="goToPage(${p})">${p}</button>`;
+                prev = p;
+            });
+            btns += `<button type="button" class="pager-btn" ${page >= totalPages ? 'disabled' : ''} onclick="goToPage(${page + 1})">Вперёд →</button>`;
+            return `${left}<div class="pager-controls">${btns}</div>`;
+        }
+
+        function renderTableAndPagers(filtered) {
+            const container = document.getElementById('runs-container');
+            const pTop = document.getElementById('pager-top');
+            const pBot = document.getElementById('pager-bottom');
+
+            if (!filtered.length) {
+                pTop.style.display = 'none';
+                pBot.style.display = 'none';
+                container.innerHTML = '<div class="empty-state">Нет тестов по выбранным фильтрам</div>';
+                return;
+            }
+
+            const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+            if (state.page > totalPages) state.page = totalPages;
+
+            const startIdx = (state.page - 1) * pageSize;
+            const endIdx = Math.min(filtered.length, startIdx + pageSize);
+            const slice = filtered.slice(startIdx, endIdx);
+            const prevDay = startIdx > 0 ? filtered[startIdx - 1].day : null;
+
+            const groups = [];
+            slice.forEach((r, idx) => {
+                if (!groups.length || groups[groups.length - 1].day !== r.day) {
+                    groups.push({
+                        day: r.day,
+                        day_lbl: r.day_lbl,
+                        wday: r.wday,
+                        continued: (idx === 0 && r.day === prevDay),
+                        items: []
+                    });
+                }
+                groups[groups.length - 1].items.push(r);
+            });
+
+            const html = groups.map(g => {
+                const rows = g.items.map(r => {
+                    const actions = (r.lnk || []).map(l =>
+                        `<a href="${escHtml(l.path)}" class="btn ${escHtml(l.style)}" target="_blank">${l.icon}</a>`
+                    ).join('');
+                    return `<tr>
+                        <td class="col-id">${escHtml(r.id)}</td>
+                        <td class="col-dut">${escHtml(r.dn)}</td>
+                        <td class="col-status" title="${escHtml(r.stxt)}">${r.si}</td>
+                        <td class="col-scenario">${r.sn}</td>
+                        <td class="col-sec">${r.sec}</td>
+                        <td class="col-result">${escHtml(r.res)}</td>
+                        <td class="col-actions">${actions}</td>
+                    </tr>`;
+                }).join('');
+                const contBadge = g.continued ? '<span class="day-cont">(продолжение)</span>' : '';
+                return `<div class="day-group">
+                    <div class="day-header">${escHtml(g.day_lbl)} <span class="weekday">${escHtml(g.wday)}</span>${contBadge}</div>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th class="col-id">Session ID</th>
+                                <th class="col-dut">DUT</th>
+                                <th class="col-status">St</th>
+                                <th class="col-scenario">Scenario</th>
+                                <th class="col-sec">IPS/AV</th>
+                                <th class="col-result">Validated Result</th>
+                                <th class="col-actions">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>`;
+            }).join('');
+
+            container.innerHTML = html;
+
+            const pagerHtml = buildPagerHtml(filtered.length, state.page, totalPages, startIdx, endIdx);
+            pTop.innerHTML = pagerHtml;
+            pTop.style.display = 'flex';
+            if (totalPages > 1) {
+                pBot.innerHTML = pagerHtml;
+                pBot.style.display = 'flex';
+            } else {
+                pBot.style.display = 'none';
+            }
+        }
+
+        function renderAll() {
+            updateNavChips();
+            const filtered = getFilteredRuns();
+            syncUrl();
+            updateStatsBar(filtered);
+            renderTableAndPagers(filtered);
         }
 
         function switchModeTab(evt, panelId) {
@@ -289,15 +949,15 @@
             const target = card.querySelector('#' + panelId);
             if (target) target.classList.add('active');
         }
-        
+
         document.addEventListener('DOMContentLoaded', () => {
-            if (window.location.hash === '#anti-ddos') {
-                toggleGlobalMode('anti-ddos');
-            } else if (window.location.hash === '#ngfw') {
-                toggleGlobalMode('ngfw');
-            } else {
-                toggleGlobalMode();
-            }
+            initFiltersAccordion();
+            parseHash();
+            renderAll();
+        });
+        window.addEventListener('hashchange', () => {
+            parseHash();
+            renderAll();
         });
     </script>
 </body>

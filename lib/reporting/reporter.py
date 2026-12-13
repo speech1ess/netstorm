@@ -4,6 +4,7 @@
 import os
 import sys
 import json
+import re
 import argparse
 import traceback
 from pathlib import Path
@@ -84,23 +85,25 @@ def load_session_config() -> str:
         return 'default'
 
 
-def main():
-    parser = argparse.ArgumentParser(description="PMI Report Generator (Data-Driven Pipeline)")
-    parser.add_argument("session_id", nargs="?", help="ID сессии (имя папки в logs/)")
-    parser.add_argument("-t", "--type", type=str, help="Принудительно задать тип отчета (antiddos, ddos, ngfw)")
-    args = parser.parse_args()
+def parse_session_ids(cli_args, env_val=""):
+    raw_items = list(cli_args or [])
+    if not raw_items and env_val:
+        raw_items = [env_val]
+    result, seen = [], set()
+    for item in raw_items:
+        for token in re.split(r'[\s,;]+', item.strip()):
+            if token and token not in seen:
+                seen.add(token)
+                result.append(token)
+    return result
 
-    session_id = args.session_id or os.environ.get("PMI_RUN_ID")
-    if not session_id:
-        parser.print_help()
-        Log.error("Error: Обязательный параметр session_id не передан.")
-        sys.exit(1)
 
+def process_session(session_id: str, forced_type: str = None, skip_index: bool = False) -> bool:
     Log.info(f"[Reporter] Инициализация генератора отчетов для сессии: {session_id}")
 
     # Приоритет выбора стратегии: CLI --type -> session_meta.json -> .active_pmi
-    if args.type:
-        test_type = normalize_dut_type(args.type)
+    if forced_type:
+        test_type = normalize_dut_type(forced_type)
         Log.info(f"[Reporter] Тип отчета ПЕРЕОПРЕДЕЛЕН через CLI: '{test_type}'")
     else:
         test_type = load_type_from_session_meta(session_id) or load_session_config()
@@ -113,11 +116,48 @@ def main():
         Log.info(f"[Reporter] Выбрана стратегия '{test_type}': {StrategyClass.__name__}")
 
     try:
-        strategy = StrategyClass(session_id, config={})
+        strategy = StrategyClass(session_id, config={'skip_index': skip_index})
         strategy.run_pipeline()
+        return True
     except Exception as e:
-        Log.error(f"[Reporter] Фатальный сбой пайплайна: {e}")
+        Log.error(f"[Reporter] Фатальный сбой пайплайна для {session_id}: {e}")
         traceback.print_exc()
+        return False
+
+
+def main():
+    parser = argparse.ArgumentParser(description="PMI Report Generator (Data-Driven Pipeline)")
+    parser.add_argument(
+        "session_ids",
+        nargs="*",
+        help="ID сессии или список ID через пробел/запятую (например: id1,id2 id3)"
+    )
+    parser.add_argument("-t", "--type", type=str, help="Принудительно задать тип отчета (antiddos, ddos, ngfw)")
+    args = parser.parse_args()
+
+    session_ids = parse_session_ids(args.session_ids, os.environ.get("PMI_RUN_ID", ""))
+    if not session_ids:
+        parser.print_help()
+        Log.error("Error: Обязательный параметр session_id не передан.")
+        sys.exit(1)
+
+    total = len(session_ids)
+    failed = []
+    for idx, sid in enumerate(session_ids, start=1):
+        if total > 1:
+            Log.info(f"[Reporter] === [{idx}/{total}] Сессия: {sid} ===")
+        if not process_session(sid, args.type, skip_index=(total > 1)):
+            failed.append(sid)
+
+    if total > 1:
+        Log.info(f"[Reporter] Пакетная генерация завершена: OK={total - len(failed)}, FAILED={len(failed)}")
+        if len(failed) < total:
+            from reporting.generate_index import run_generator
+            run_generator()
+        if failed:
+            Log.error(f"[Reporter] Упавшие сессии: {', '.join(failed)}")
+
+    if failed:
         sys.exit(1)
 
 

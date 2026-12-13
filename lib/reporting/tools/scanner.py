@@ -6,65 +6,98 @@ Crawls directories, parses HTML reports and log files to extract test metadata a
 """
 
 import os
+import sys
 import re
 import json
 from datetime import datetime
 
-# Импортируем утилиты из соседнего файла helpers.py
-from tools.helpers import (
-    log_info, log_error, parse_dir_datetime, 
-    normalize_dut_name, parse_metric_value, parse_duration_to_seconds
+_LIB_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if _LIB_DIR not in sys.path:
+    sys.path.insert(0, _LIB_DIR)
+
+from pmi_logger import Log
+from reporting.tools.helpers import (
+    parse_dir_datetime, normalize_dut_name,
+    parse_metric_value, parse_duration_to_seconds,
+    resolve_scenario_title
 )
 
-def rescue_unknown_scenario(info, res_path, log_path, master_log_name):
+SCENARIO_CODE_RE = re.compile(r'\[((?:SYN|CAP|RS|ST|L[347]|M[1-5]|B[0-2]|C[12]|PD)\d*_[A-Za-z0-9_]+)\]')
+
+def _extract_meta_type(meta):
+    raw = meta.get('type') or meta.get('dut_type') or 'ngfw'
+    norm = str(raw).strip().lower().replace('-', '').replace('_', '').replace(' ', '')
+    if 'ddos' in norm:
+        return 'anti-ddos'
+    if norm in ('ngfw', ''):
+        return 'ngfw'
+    return str(raw).strip().lower()
+
+def rescue_unknown_scenario(info, res_path, log_path, master_log_name, raw_log=""):
     """
     Фоллбэк-функция для тестов, которые не удалось распознать основными регулярками.
-    Пытается вытащить точное название из pmi_session.log по тегу 'ORCHESTRATOR START:'
+    Пытается вытащить точное название из pmi_session.log (или встроенного raw_log) по тегу 'ORCHESTRATOR START:'
     """
-    if not master_log_name:
+    content = ""
+
+    if master_log_name:
+        session_log = os.path.join(log_path, master_log_name)
+        if not os.path.exists(session_log):
+            session_log = os.path.join(res_path, master_log_name)
+
+        if os.path.exists(session_log):
+            try:
+                with open(session_log, 'r', encoding='utf-8', errors='ignore') as lf:
+                    # Читаем только начало лога (первые 150 строк)
+                    content = "".join(lf.readlines()[:150])
+            except Exception as e:
+                Log.error(f"INDEX: Error reading log for Unknown Scenario fallback: {e}")
+
+    if not content and raw_log:
+        content = raw_log[:8000]
+
+    if not content:
         return info
 
-    session_log = os.path.join(log_path, master_log_name)
-    if not os.path.exists(session_log):
-        session_log = os.path.join(res_path, master_log_name)
-        
-    if not os.path.exists(session_log):
+    # Убиваем "===" чтобы они не ломали поиск
+    content_clean = content.replace('===', '')
+
+    # Паттерн 1: Название [КОД]
+    # Берем всё до первой '[' как название, и всё внутри '[]' как код (включая a-z!)
+    log_m1 = re.search(r'ORCHESTRATOR START:\s*([^\[\n]+)\s+\[([a-zA-Z0-9_]+)\]', content_clean)
+    if log_m1:
+        s_name = log_m1.group(1).strip()
+        s_code = log_m1.group(2).strip()
+        info['scenario_code'] = f"[{s_code}]"
+        info['scenario_name'] = f"{s_name} <span class='text-muted'>[{s_code}]</span>"
+        info['scenario_clean'] = s_name
         return info
 
-    try:
-        with open(session_log, 'r', encoding='utf-8', errors='ignore') as lf:
-            # Читаем только начало лога (первые 150 строк)
-            content = "".join(lf.readlines()[:150])
-            
-            # Убиваем "===" чтобы они не ломали поиск
-            content_clean = content.replace('===', '')
-            
-            # Паттерн 1: Название [КОД]
-            # Берем всё до первой '[' как название, и всё внутри '[]' как код (включая a-z!)
-            log_m1 = re.search(r'ORCHESTRATOR START:\s*([^\[\n]+)\s+\[([a-zA-Z0-9_]+)\]', content_clean)
-            if log_m1:
-                s_name = log_m1.group(1).strip()
-                s_code = log_m1.group(2).strip()
-                info['scenario_code'] = f"[{s_code}]"
-                info['scenario_name'] = f"{s_name} <span class='text-muted'>[{s_code}]</span>"
-                info['scenario_clean'] = s_name
-                return info
+    # Паттерн 2: [КОД] Название
+    # Берем код из '[]', а название от скобки до первой открывающейся круглой '(' (игнорируя параметры)
+    log_m2 = re.search(r'ORCHESTRATOR START:\s*\[([a-zA-Z0-9_]+)\]\s+([^\(\n]+)', content_clean)
+    if log_m2:
+        s_code = log_m2.group(1).strip()
+        s_name = log_m2.group(2).strip()
+        info['scenario_code'] = f"[{s_code}]"
+        info['scenario_name'] = f"{s_name} <span class='text-muted'>[{s_code}]</span>"
+        info['scenario_clean'] = s_name
+        return info
 
-            # Паттерн 2: [КОД] Название
-            # Берем код из '[]', а название от скобки до первой открывающейся круглой '(' (игнорируя параметры)
-            log_m2 = re.search(r'ORCHESTRATOR START:\s*\[([a-zA-Z0-9_]+)\]\s+([^\(\n]+)', content_clean)
-            if log_m2:
-                s_code = log_m2.group(1).strip()
-                s_name = log_m2.group(2).strip()
-                info['scenario_code'] = f"[{s_code}]"
-                info['scenario_name'] = f"{s_name} <span class='text-muted'>[{s_code}]</span>"
-                info['scenario_clean'] = s_name
-                return info
+    # Паттерн 3: код сценария есть в начале лога, но без заголовка ORCHESTRATOR START
+    code_m = SCENARIO_CODE_RE.search(content_clean)
+    if code_m:
+        s_code = code_m.group(1).strip()
+        info['scenario_code'] = f"[{s_code}]"
+        existing_clean = info.get('scenario_clean')
+        if existing_clean and existing_clean != 'Unknown Scenario':
+            info['scenario_name'] = f"{existing_clean} <span class='text-muted'>[{s_code}]</span>"
+        else:
+            info['scenario_name'] = s_code
+            info['scenario_clean'] = s_code
 
-    except Exception as e:
-        log_error(f"Error reading log for Unknown Scenario fallback: {e}")
-        
     return info
+
 
 def extract_run_info(res_path, log_path, dir_name, has_report, master_log_name=None):
     info = {
@@ -76,25 +109,28 @@ def extract_run_info(res_path, log_path, dir_name, has_report, master_log_name=N
         'status_icon': '⚪',
         'status_text': 'No Report',
         'dut_name': 'Unknown DUT',
-        'type': 'ngfw', 
+        'type': 'ngfw',
         'sec_badge': '<span class="badge-off" title="No Security Profile">⭕ OFF</span>',
-        'is_success': False
+        'is_success': False,
+        'exclude_from_summary': False,
     }
 
     meta_path = os.path.join(res_path, 'session_meta.json')
     if not os.path.exists(meta_path):
         meta_path = os.path.join(log_path, 'session_meta.json')
-    
+
     if os.path.exists(meta_path):
         try:
             with open(meta_path, 'r', encoding='utf-8') as f:
                 meta = json.load(f)
                 if meta.get('dut_label'):
                     info['dut_name'] = meta['dut_label'].strip()
-                if meta.get('type'):
-                    info['type'] = meta['type'].strip().lower()
+                if meta.get('type') or meta.get('dut_type'):
+                    info['type'] = _extract_meta_type(meta)
+                if meta.get('exclude_from_summary'):
+                    info['exclude_from_summary'] = True
         except Exception as e:
-            log_error(f"Error reading session_meta.json in {dir_name}: {e}")
+            Log.error(f"INDEX: Error reading session_meta.json in {dir_name}: {e}")
 
     report_path = os.path.join(res_path, f"report_{dir_name}.html")
 
@@ -102,7 +138,7 @@ def extract_run_info(res_path, log_path, dir_name, has_report, master_log_name=N
         session_log = os.path.join(log_path, master_log_name)
         if not os.path.exists(session_log):
             session_log = os.path.join(res_path, master_log_name)
-            
+
         if os.path.exists(session_log):
             try:
                 with open(session_log, 'r', encoding='utf-8', errors='ignore') as lf:
@@ -130,9 +166,9 @@ def extract_run_info(res_path, log_path, dir_name, has_report, master_log_name=N
                             info['duration_sec'] = int(diff)
                         except:
                             pass
-                    
+
                     if not has_report or not os.path.exists(report_path):
-                        content = "".join(lines[:300] + lines[-300:]) 
+                        content = "".join(lines[:300] + lines[-300:])
                         scen_m = re.search(r'\[([A-Z0-9]{2,}_[A-Za-z0-9_]+)\]', content)
                         if scen_m:
                             s_code = scen_m.group(1)
@@ -145,31 +181,46 @@ def extract_run_info(res_path, log_path, dir_name, has_report, master_log_name=N
                             else:
                                 info['scenario_name'] = s_code
                                 info['scenario_clean'] = s_code
-                        
+
+                        if re.search(r'(?:["\']|&quot;|&#34;)inject_malware(?:["\']|&quot;|&#34;)\s*:\s*1', content, re.IGNORECASE):
+                            info['sec_badge'] = '<span class="badge-on" title="Malware Validation Active">☣️ ON</span>'
+
                         if "FAIL" in content or "LEAK" in content:
                             info['status_icon'], info['status_text'] = '🔴', 'Failed'
                         elif "PASS" in content or "OK" in content:
                             info['status_icon'], info['status_text'], info['is_success'] = '🟢', 'Success', True
-                        
-                        # ВОТ ЗДЕСЬ ДОБАВЛЕН ФОЛЛБЭК!
-                        if info['scenario_name'] == 'Unknown Scenario':
+
+                        if info['scenario_name'] == 'Unknown Scenario' or info['scenario_code'] in (None, '', 'UNKNOWN'):
                             info = rescue_unknown_scenario(info, res_path, log_path, master_log_name)
+                            # Единый формат названия из YAML / legacy-каталога (с очищенным фоллбэком)
+                        s_code = info.get('scenario_code', '')
+                        if s_code and s_code != 'UNKNOWN':
+                            clean_code = s_code.strip('[]')
+                            title = resolve_scenario_title(clean_code, info.get('scenario_clean', ''))
+                            if title:
+                                info['scenario_clean'] = title
+                                info['scenario_name'] = f"{title} <span class='text-muted'>[{clean_code}]</span>"
+                            else:
+                                info['scenario_clean'] = ''
+                                info['scenario_name'] = f"[{clean_code}]"
+
                         return info
             except Exception as e:
-                log_error(f"Fallback log parse error: {e}")
+                Log.error(f"INDEX: Fallback log parse error: {e}")
 
     if not has_report or not os.path.exists(report_path):
         return info
 
+    raw_log = ""
     try:
-        with open(report_path, 'r', encoding='utf-8', errors='ignore') as f: 
+        with open(report_path, 'r', encoding='utf-8', errors='ignore') as f:
             full_html = f.read()
         parts = full_html.split('<pre class="log-view">')
         html = parts[0]
         raw_log = parts[1] if len(parts) > 1 else ""
 
         scen_id = None
-        scen_match = re.search(r'\[((?:SYN|CAP|RS|ST|L[347]|M[1-4]|B[0-2])\d*_[A-Z0-9_]+)\]', html)
+        scen_match = SCENARIO_CODE_RE.search(html)
         if scen_match:
             scen_id = scen_match.group(1)
             info['scenario_code'] = f"[{scen_id}]"
@@ -190,26 +241,52 @@ def extract_run_info(res_path, log_path, dir_name, has_report, master_log_name=N
                 info['scenario_name'] = clean_name
                 info['scenario_clean'] = clean_name
 
-        if re.search(r'("inject_malware"\s*:\s*1|\'inject_malware\'\s*:\s*1)', html, re.IGNORECASE):
-            info['sec_badge'] = '<span class="badge-on" title="Malware Validation Active">🛡️ ON</span>'
+        sec_re = r'(?:["\']|&quot;|&#34;)inject_malware(?:["\']|&quot;|&#34;)\s*:\s*1'
+        if re.search(sec_re, raw_log, re.IGNORECASE) or re.search(sec_re, html, re.IGNORECASE) or 'Malware Blocked:' in html:
+            info['sec_badge'] = '<span class="badge-on" title="Malware Validation Active">☣️ ON</span>'
+
+        is_ndr = bool(scen_id and 'NDR' in scen_id)
+        has_ndr_cert = (
+            "Certificate of Performance" in html
+            or "Validated Non-Drop Rate" in html
+        )
+        # Убираем CSS/JS, чтобы классы вроде .badge-fail не давали ложных срабатываний
+        html_visible = re.sub(r'<(?:style|script)[^>]*>.*?</(?:style|script)>', ' ', html, flags=re.IGNORECASE | re.DOTALL)
 
         if "Certificate of Performance" in html or "Certificate of Stability" in html or "Certificate of Stress Resiliency" in html:
             info['status_icon'], info['status_text'], info['is_success'] = '🟢', 'Verified PASS', True
         elif "LIMIT FOUND" in html:
             info['status_icon'], info['status_text'], info['is_success'] = '🟢', 'Limit Found', True
-        elif "✅ Pass" in html or "Validated Non-Drop Rate" in html or "baseline completed" in html.lower() or "PASS" in html:
-            info['status_icon'], info['status_text'], info['is_success'] = '🟢', 'Success', True
-        elif "LEAK" in html:
+        elif is_ndr and not has_ndr_cert:
+            if "Security Bypass" in raw_log or "LEAK" in html_visible:
+                info['status_icon'], info['status_text'], info['is_success'] = '🔴', 'Leakage', False
+            elif "DEGRADED" in html_visible:
+                info['status_icon'], info['status_text'], info['is_success'] = '🟡', 'Degraded', False
+            else:
+                info['status_icon'], info['status_text'], info['is_success'] = '🔴', 'Failed', False
+        elif re.search(r'>\s*(?:LEAK|BYPASSED)\s*<', html_visible) or "LEAK" in html_visible:
             info['status_icon'], info['status_text'], info['is_success'] = '🔴', 'Leakage', False
-        elif "💀" in html or "FAIL" in html or "CP Fail" in html:
+        elif re.search(r'>\s*(?:FAIL|DoS|CP Fail)\s*<', html_visible) or "💀" in html_visible or "CP Fail" in html_visible:
             info['status_icon'], info['status_text'], info['is_success'] = '🔴', 'Failed', False
-        elif "Drops:" in html or "Dropped:" in html or "DEGRADED" in html:
+        elif "DEGRADED" in html_visible or re.search(r'>\s*Degraded\s*<', html_visible, re.IGNORECASE):
+            info['status_icon'], info['status_text'], info['is_success'] = '🟡', 'Degraded', False
+        elif "✅ Stable" in html_visible:
+            info['status_icon'], info['status_text'], info['is_success'] = '🟢', 'Stable', True
+        elif "✅ Pass" in html_visible or "Validated Non-Drop Rate" in html_visible or "baseline completed" in html_visible.lower() or "PASS" in html_visible:
+            info['status_icon'], info['status_text'], info['is_success'] = '🟢', 'Success', True
+        elif "FAIL" in html_visible:
+            info['status_icon'], info['status_text'], info['is_success'] = '🔴', 'Failed', False
+        elif "Drops:" in html_visible or "Dropped:" in html_visible:
             info['status_icon'], info['status_text'], info['is_success'] = '🟡', 'Degraded', False
         else:
             info['status_icon'], info['is_success'] = '⚪', False
 
         metric_found = False
-        if scen_id and scen_id.startswith('ST'):
+        if is_ndr and not has_ndr_cert:
+            info['main_metric'] = '-'
+            metric_found = True
+
+        if not metric_found and scen_id and scen_id.startswith('ST'):
             uptime_m = re.search(r'Continuous Uptime[^<]*</[^>]+>\s*<[^>]+>\s*([^<]+)', html, re.IGNORECASE)
             load_m = re.search(r'Average Load[^<]*</[^>]+>\s*<[^>]+>\s*([\d\.\s]+(?:Gbps|Mbps))', html, re.IGNORECASE)
             if uptime_m and load_m:
@@ -224,13 +301,12 @@ def extract_run_info(res_path, log_path, dir_name, has_report, master_log_name=N
             if cert_match:
                 info['main_metric'] = cert_match.group(1).strip()
                 metric_found = True
-            
-        if not metric_found and raw_log:
+
+        if not metric_found and raw_log and info['is_success']:
             log_cert = re.search(r'МАКСИМАЛЬНАЯ СТАБИЛЬНАЯ ПРОИЗВОДИТЕЛЬНОСТЬ:\s*([\d\.]+)', raw_log)
-            if log_cert:
+            if log_cert and 'CPS' in info.get('scenario_clean', ''):
                 val = float(log_cert.group(1))
-                if 'CPS' in info.get('scenario_clean', ''): info['main_metric'] = f"{int(val * 1000):,} CPS".replace(',', ' ')
-                else: info['main_metric'] = f"{val}"
+                info['main_metric'] = f"{int(val * 1000):,} CPS".replace(',', ' ')
                 metric_found = True
 
         if not metric_found:
@@ -241,7 +317,7 @@ def extract_run_info(res_path, log_path, dir_name, has_report, master_log_name=N
                 fallback = re.search(r'Total TX.*Pkts/Flows.*:\s*(\d+)', raw_log)
                 if fallback: info['main_metric'] = f"{fallback.group(1)} Pkts"
 
-        if not metric_found or info['main_metric'] == '-':
+        if (not metric_found or info['main_metric'] == '-') and not (is_ndr and not has_ndr_cert):
             rps_match = re.search(r'Avg Session RPS[^\d]*?([\d\.]+)', html, re.IGNORECASE)
             if rps_match and float(rps_match.group(1)) > 0:
                 info['main_metric'] = f"{rps_match.group(1)} RPS"
@@ -255,30 +331,43 @@ def extract_run_info(res_path, log_path, dir_name, has_report, master_log_name=N
         dur_match = re.search(r'Total Duration.*?(\d+:\d+:\d+|\d+h\s*\d+m\s*\d+s|\d+m\s*\d+s)', html, re.IGNORECASE | re.DOTALL)
         if not dur_match:
             dur_match = re.search(r'Total Duration</div>\s*<div[^>]*>\s*([^<]+)\s*</div>', html, re.IGNORECASE | re.DOTALL)
-        
-        if dur_match: 
+
+        if dur_match:
             parsed_dur = parse_duration_to_seconds(dur_match.group(1).strip())
             if parsed_dur > 0:
                 info['duration_sec'] = parsed_dur
 
     except Exception as e:
-        log_error(f"Error parsing HTML {report_path}: {e}")
+        Log.error(f"INDEX: Error parsing HTML {report_path}: {e}")
 
     # =========================================================================
-    # ФОЛЛБЭК ДЛЯ "UNKNOWN SCENARIO"
+    # ФОЛЛБЭК ДЛЯ "UNKNOWN SCENARIO" И НЕРАСПОЗНАННЫХ КОДОВ (В Т.Ч. ANTI-DDOS)
     # =========================================================================
-    if info['scenario_name'] == 'Unknown Scenario':
-        info = rescue_unknown_scenario(info, res_path, log_path, master_log_name)
+    if info['scenario_name'] == 'Unknown Scenario' or info['scenario_code'] in (None, '', 'UNKNOWN'):
+        info = rescue_unknown_scenario(info, res_path, log_path, master_log_name, raw_log=raw_log)
+
+    s_code = info.get('scenario_code', '')
+    if s_code and s_code != 'UNKNOWN':
+        clean_code = s_code.strip('[]')
+        title = resolve_scenario_title(clean_code, info.get('scenario_clean') or '')
+        if title:
+            info['scenario_clean'] = title
+            info['scenario_name'] = f"{title} <span class='text-muted'>[{clean_code}]</span>"
+        else:
+            info['scenario_clean'] = ''
+            info['scenario_name'] = f"[{clean_code}]"
 
     return info
+
 
 def calculate_st_percentages(runs):
     ndr_baselines = {}
     for r in runs:
-        if not r['meta'].get('is_success'): continue
+        if not r['meta'].get('is_success') or r['meta'].get('exclude_from_summary'):
+            continue
         scen = r['meta'].get('scenario_code', '')
         dut = r.get('dut_key')
-        modes = r.get('dut_modes', 'FW') 
+        modes = r.get('dut_modes', 'FW')
         if 'NDR' in scen and dut:
             direction = 'NS' if '_NS' in scen else ('WE' if '_WE' in scen else None)
             if direction:
@@ -301,6 +390,7 @@ def calculate_st_percentages(runs):
                     old_metric = r['meta']['main_metric']
                     r['meta']['main_metric'] = f"{old_metric} ({percent}% NDR)"
 
+
 def get_test_runs(results_dir, logs_dir):
     runs = []
     all_dirs = set()
@@ -308,7 +398,7 @@ def get_test_runs(results_dir, logs_dir):
         all_dirs.update(d for d in os.listdir(results_dir) if os.path.isdir(os.path.join(results_dir, d)) and re.match(r'\d{8}_\d{6}', d))
     if os.path.exists(logs_dir):
         all_dirs.update(d for d in os.listdir(logs_dir) if os.path.isdir(os.path.join(logs_dir, d)) and re.match(r'\d{8}_\d{6}', d))
-        
+
     sorted_dirs = sorted(list(all_dirs), reverse=True)
     if not sorted_dirs: return []
 
@@ -316,7 +406,7 @@ def get_test_runs(results_dir, logs_dir):
         res_path = os.path.join(results_dir, dir_name)
         log_path = os.path.join(logs_dir, dir_name)
         dt = parse_dir_datetime(dir_name)
-        
+
         t_type = 'ngfw'
         meta_path = os.path.join(res_path, 'session_meta.json')
         if not os.path.exists(meta_path):
@@ -325,24 +415,24 @@ def get_test_runs(results_dir, logs_dir):
             try:
                 with open(meta_path, 'r', encoding='utf-8') as f:
                     meta = json.load(f)
-                    t_type = meta.get('type', 'ngfw').strip().lower()
+                    t_type = _extract_meta_type(meta)
             except:
                 pass
-                
+
         if t_type != 'anti-ddos' and not os.path.exists(res_path):
             continue
-            
+
         links = []
         has_report = False
         report_file = f"report_{dir_name}.html"
-        
+
         if os.path.exists(os.path.join(res_path, report_file)):
             links.append({'name': 'Report', 'icon': '📊', 'path': f"{dir_name}/{report_file}", 'style': 'btn-report'})
             has_report = True
-            
+
         master_log_name = None
-        search_paths = [log_path, res_path] 
-        
+        search_paths = [log_path, res_path]
+
         for search_dir in search_paths:
             if not os.path.exists(search_dir): continue
             for cand in ["pmi_session.log", f"pmi_session_{dir_name}.log", f"pmi_test_{dir_name}.log"]:
@@ -371,6 +461,6 @@ def get_test_runs(results_dir, logs_dir):
                 'links': links,
                 'meta': meta
             })
-    
+
     calculate_st_percentages(runs)
     return runs

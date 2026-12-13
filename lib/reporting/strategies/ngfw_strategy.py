@@ -246,7 +246,12 @@ class NGFWReportStrategy(BaseReportStrategy):
                 ev['load_config'] = f"TREX: {mult}x1000 {unit}"
             
             is_pfr_test = 'PFR' in global_label or 'PEAK FORWARDING RATE' in global_label
-            is_attack_profile = ('FLOOD' in p_name.upper() or 'DOS' in p_name.upper() or is_rs_test) and not is_pfr_test
+            is_syn_pps_test = ('SYN4_UDP_PPS' in global_label) or ('UDP PPS' in global_label)
+            is_attack_profile = (
+                ('FLOOD' in p_name.upper() or 'DOS' in p_name.upper() or is_rs_test)
+                and not is_pfr_test
+                and not is_syn_pps_test
+            )
 
             tx_bw = stats.get('max_tx_bw', '0 bps')
             pps = stats.get('pps', 0)
@@ -347,17 +352,21 @@ class NGFWReportStrategy(BaseReportStrategy):
                 else:
                     ev['err_display'] = f"Drops: {drops} ({format_pct(drop_pct)}%)" 
                 
-                if drop_pct >= current_fatal_limit:
+                hc_str = str(ev.get('hc_icon', ''))
+                hc_is_fatal = any(k in hc_str for k in ('💀', 'Fatal', 'CP Fail', 'CRASH'))
+                hc_is_degraded = ('Degraded' in hc_str or '⚠️' in hc_str)
+
+                if drop_pct >= current_fatal_limit or hc_is_fatal:
                     ev['status_txt'], ev['status_cls'] = ("DoS", "status-fail") if is_pps_test else ("FAIL", "status-fail")
                     ev['err_style'] = "color:#e74c3c; font-weight:bold;"
-                    ev['hc_icon'] = '<span title="Data Plane Overwhelmed" style="color:#e74c3c; font-weight:bold;">💀 DP Fatal</span>'
+                    if not hc_is_fatal:
+                        ev['hc_icon'] = '<span title="Data Plane Overwhelmed" style="color:#e74c3c; font-weight:bold;">💀 DP Fatal</span>'
                     
-                elif drop_pct >= current_warn_limit:
+                elif drop_pct >= current_warn_limit or hc_is_degraded:
                     ev['status_txt'], ev['status_cls'] = "DEGRADED", "status-warning"
                     ev['err_style'] = "color:#f39c12; font-weight:bold;"
-                    if 'Pass' in ev.get('hc_icon', ''): 
-                        ev['hc_icon'] = '<span title="Data Plane Degraded" style="color:#f39c12; font-weight:bold;">⚠️ Degraded</span>'
-                        
+                    if 'Pass' in hc_str: 
+                        ev['hc_icon'] = '<span title="Data Plane Degraded" style="color:#f39c12; font-weight:bold;">⚠️ Degraded</span>'                        
                 else:
                     if is_ips:
                         if malware_drops > 0:

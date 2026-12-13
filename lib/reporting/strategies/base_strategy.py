@@ -383,6 +383,8 @@ class BaseReportStrategy(abc.ABC):
     def _update_index(self):
         import subprocess
         import sys
+        if getattr(self, 'config', None) and self.config.get('skip_index'):
+            return
         index_script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'generate_index.py')
         if os.path.exists(index_script):
             subprocess.run([sys.executable, index_script, '--generate'], check=False)
