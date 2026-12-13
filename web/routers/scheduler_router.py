@@ -68,7 +68,54 @@ class EngineTogglePayload(BaseModel):
 
 class DuplicatePayload(BaseModel):
     days_offset: int = 1
+class ServiceWindowPayload(BaseModel):
+    title: str
+    kind: str = "once"                     # 'once' | 'recurring'
+    start_at: Optional[str] = None         # 'YYYY-MM-DD HH:MM' (для once)
+    end_at: Optional[str] = None           # 'YYYY-MM-DD HH:MM' (для once)
+    weekdays: List[int] = []               # [0..6] (0=Пн .. 6=Вс, для recurring)
+    start_time: Optional[str] = None       # 'HH:MM' (для recurring)
+    end_time: Optional[str] = None         # 'HH:MM' (для recurring)
+    policy: str = "defer"                  # 'defer' | 'skip'
+    enabled: bool = True
 
+
+class ConflictCheckPayload(BaseModel):
+    date: str
+    time: str
+    estimated_min: int = 10
+    exclude_job_id: Optional[str] = None
+
+
+def _validate_window_payload(payload: ServiceWindowPayload) -> None:
+    if not payload.title.strip():
+        raise HTTPException(status_code=400, detail="Укажите название сервисного окна.")
+    if payload.kind not in ("once", "recurring"):
+        raise HTTPException(status_code=400, detail="kind должен быть 'once' или 'recurring'.")
+    if payload.policy not in ("defer", "skip"):
+        raise HTTPException(status_code=400, detail="policy должна быть 'defer' или 'skip'.")
+
+    if payload.kind == "once":
+        if not payload.start_at or not payload.end_at:
+            raise HTTPException(status_code=400, detail="Для разового окна укажите start_at и end_at.")
+        try:
+            s = datetime.strptime(payload.start_at.strip().replace("T", " ")[:16], "%Y-%m-%d %H:%M")
+            e = datetime.strptime(payload.end_at.strip().replace("T", " ")[:16], "%Y-%m-%d %H:%M")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Формат даты/времени: YYYY-MM-DD HH:MM.")
+        if e <= s:
+            raise HTTPException(status_code=400, detail="Время окончания окна должно быть позже начала.")
+    else:
+        valid_days = [d for d in payload.weekdays if 0 <= d <= 6]
+        if not valid_days:
+            raise HTTPException(status_code=400, detail="Выберите хотя бы один день недели (0=Пн..6=Вс).")
+        if not payload.start_time or not payload.end_time:
+            raise HTTPException(status_code=400, detail="Укажите start_time и end_time (HH:MM).")
+        try:
+            datetime.strptime(payload.start_time.strip()[:5], "%H:%M")
+            datetime.strptime(payload.end_time.strip()[:5], "%H:%M")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Неверный формат времени (ожидается HH:MM).")
 
 def _model_to_dict(model: BaseModel) -> Dict[str, Any]:
     if hasattr(model, "model_dump"):
@@ -154,10 +201,11 @@ async def get_ips_scenarios(program: str = Query(..., min_length=1)):
 
 @router.get("/state")
 async def get_scheduler_state():
-    """Единая точка загрузки состояния движка и списка всех задач."""
+    """Единая точка загрузки состояния движка, окон и списка всех задач."""
     return {
         "engine": db.get_engine_state(),
         "jobs": db.list_jobs(),
+        "windows": db.list_windows(),
     }
 
 
@@ -174,7 +222,8 @@ async def create_job(payload: JobPayload):
         f"[Scheduler] Created job {job['id']} at {job['scheduled_at']} "
         f"({job['program']}, {len(job['steps'])} step(s))"
     )
-    return {"status": "success", "job": job}
+    conflicts = db.check_conflicts(job["scheduled_at"], job["estimated_min"], exclude_job_id=job["id"])
+    return {"status": "success", "job": job, "conflicts": conflicts}
 
 
 @router.put("/jobs/{job_id}")
@@ -187,7 +236,8 @@ async def update_job(job_id: str, payload: JobPayload):
     if not job:
         raise HTTPException(status_code=404, detail="Задача не найдена.")
     logger.info(f"[Scheduler] Updated job {job_id} -> {job['scheduled_at']}")
-    return {"status": "success", "job": job}
+    conflicts = db.check_conflicts(job["scheduled_at"], job["estimated_min"], exclude_job_id=job["id"])
+    return {"status": "success", "job": job, "conflicts": conflicts}
 
 
 @router.delete("/jobs/{job_id}")
@@ -238,3 +288,56 @@ async def get_scheduler_log(lines: int = Query(default=200, ge=10, le=2000)):
     except Exception as e:
         logger.error(f"[Scheduler] Failed to read log {SCHEDULER_LOG_PATH}: {e}")
         raise HTTPException(status_code=500, detail=f"Ошибка чтения лога: {e}")
+
+@router.post("/jobs/{job_id}/cancel")
+async def cancel_job(job_id: str):
+    try:
+        job = db.cancel_job(job_id)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    if not job:
+        raise HTTPException(status_code=404, detail="Задача не найдена.")
+    logger.info(f"[Scheduler] Cancelled job {job_id}")
+    return {"status": "success", "job": job}
+
+
+@router.post("/conflicts")
+async def check_schedule_conflicts(payload: ConflictCheckPayload):
+    try:
+        datetime.strptime(payload.date.strip(), "%Y-%m-%d")
+        datetime.strptime(payload.time.strip()[:5], "%H:%M")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Неверный формат даты или времени.")
+    sched_at = f"{payload.date.strip()} {payload.time.strip()[:5]}:00"
+    return db.check_conflicts(sched_at, payload.estimated_min, exclude_job_id=payload.exclude_job_id)
+
+
+@router.get("/windows")
+async def list_windows():
+    return {"windows": db.list_windows(), "active_window": db.get_active_window()}
+
+
+@router.post("/windows")
+async def create_window(payload: ServiceWindowPayload):
+    _validate_window_payload(payload)
+    win = db.create_window(_model_to_dict(payload))
+    logger.info(f"[Scheduler] Created service window {win['id']} ({win['title']}, {win['kind']}, policy={win['policy']})")
+    return {"status": "success", "window": win}
+
+
+@router.put("/windows/{win_id}")
+async def update_window(win_id: str, payload: ServiceWindowPayload):
+    _validate_window_payload(payload)
+    win = db.update_window(win_id, _model_to_dict(payload))
+    if not win:
+        raise HTTPException(status_code=404, detail="Сервисное окно не найдено.")
+    logger.info(f"[Scheduler] Updated service window {win_id}")
+    return {"status": "success", "window": win}
+
+
+@router.delete("/windows/{win_id}")
+async def delete_window(win_id: str):
+    if not db.delete_window(win_id):
+        raise HTTPException(status_code=404, detail="Сервисное окно не найдено.")
+    logger.info(f"[Scheduler] Deleted service window {win_id}")
+    return {"status": "success", "deleted_id": win_id}

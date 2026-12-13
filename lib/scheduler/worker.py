@@ -74,16 +74,17 @@ class SchedulerWorker:
         self.stop_event = threading.Event()
         self._last_hb = 0.0
         self._last_busy_log = 0.0
+        self._last_window_log = 0.0
 
     def request_stop(self, signum, _frame):
         log.warning(f"Received signal {signum}. Stopping scheduler worker gracefully...")
         self.stop_event.set()
 
-    def _touch_heartbeat(self, force: bool = False) -> None:
+    def _touch_heartbeat(self, force: bool = False, stand_busy: Optional[bool] = None) -> None:
         now = time.monotonic()
         if force or (now - self._last_hb) >= HEARTBEAT_EVERY_SEC:
             try:
-                self.db.update_heartbeat()
+                self.db.update_heartbeat(stand_busy=stand_busy)
                 self._last_hb = now
             except Exception as e:
                 log.error(f"Heartbeat update failed: {e}")
@@ -348,6 +349,9 @@ class SchedulerWorker:
         steps = job.get("steps", [])
         cooldown_sec = int(job.get("cooldown_sec") or 0)
         stop_on_fail = bool(job.get("stop_on_fail", True))
+        done_steps = 0
+        failed_steps = 0
+        aborted = False
 
         log.info(
             f"=== JOB START [{job_id}] | {job['date']} {job['time']} | "
