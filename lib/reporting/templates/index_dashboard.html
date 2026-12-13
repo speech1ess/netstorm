@@ -155,6 +155,32 @@
         .bar { width: 100%; border-radius: 4px 4px 0 0; background: linear-gradient(to top, #3498db, #2980b9); position: relative; transition: height 0.5s ease-out; min-height: 2px; }
         .bar-val { position: absolute; top: -25px; left: 50%; transform: translateX(-50%); font-size: 13px; font-weight: 800; color: #2c3e50; white-space: nowrap; }
         .bar-lbl { position: absolute; bottom: -45px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 700; color: #7f8c8d; text-align: center; width: 85px; line-height: 1.2; word-wrap: break-word; }
+        
+        .col-result-hdr {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.15;
+        }
+        .col-result-hdr .hdr-ok {
+            color: #1e8449;
+        }
+        .col-result-hdr .hdr-fail {
+            color: #c0392b;
+            font-size: 0.85em;
+            font-weight: 600;
+        }
+        td.col-result.res-ok {
+            color: #1e8449;
+            font-weight: 700;
+        }
+        td.col-result.res-fail {
+            color: #c0392b;
+            font-weight: 700;
+        }
+        td.col-result.res-deg {
+            color: #b7791f;
+            font-weight: 700;
+        }
     </style>
 </head>
 <body>
@@ -889,13 +915,20 @@
                     const actions = (r.lnk || []).map(l =>
                         `<a href="${escHtml(l.path)}" class="btn ${escHtml(l.style)}" target="_blank">${l.icon}</a>`
                     ).join('');
+                    const hasVal = r.res && r.res !== '-';
+                    const resCls = hasVal
+                        ? (r.st === 'fail' ? ' res-fail' : (r.st === 'deg' ? ' res-deg' : (r.st === 'ok' ? ' res-ok' : '')))
+                        : '';
+                    const resTitle = (hasVal && r.st === 'fail')
+                        ? ' title="Тест не пройден — показана пиковая нагрузка попытки"'
+                        : ((hasVal && r.st === 'deg') ? ' title="Деградация — показан достигнутый результат"' : '');
                     return `<tr>
                         <td class="col-id">${escHtml(r.id)}</td>
                         <td class="col-dut">${escHtml(r.dn)}</td>
                         <td class="col-status" title="${escHtml(r.stxt)}">${r.si}</td>
                         <td class="col-scenario">${r.sn}</td>
                         <td class="col-sec">${r.sec}</td>
-                        <td class="col-result">${escHtml(r.res)}</td>
+                        <td class="col-result${resCls}"${resTitle}>${escHtml(r.res)}</td>
                         <td class="col-actions">${actions}</td>
                     </tr>`;
                 }).join('');
@@ -910,7 +943,12 @@
                                 <th class="col-status">St</th>
                                 <th class="col-scenario">Scenario</th>
                                 <th class="col-sec">IPS/AV</th>
-                                <th class="col-result">Validated Result</th>
+                                <th class="col-result">
+                                    <div class="col-result-hdr">
+                                        <span class="hdr-ok">Validated Result</span>
+                                        <span class="hdr-fail">/ Attempted Peak Rate</span>
+                                    </div>
+                                </th>
                                 <th class="col-actions">Actions</th>
                             </tr>
                         </thead>

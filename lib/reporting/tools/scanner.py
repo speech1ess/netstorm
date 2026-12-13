@@ -282,9 +282,9 @@ def extract_run_info(res_path, log_path, dir_name, has_report, master_log_name=N
             info['status_icon'], info['is_success'] = '⚪', False
 
         metric_found = False
-        if is_ndr and not has_ndr_cert:
-            info['main_metric'] = '-'
-            metric_found = True
+        # if is_ndr and not has_ndr_cert:
+        #    info['main_metric'] = '-'
+        #    metric_found = True
 
         if not metric_found and scen_id and scen_id.startswith('ST'):
             uptime_m = re.search(r'Continuous Uptime[^<]*</[^>]+>\s*<[^>]+>\s*([^<]+)', html, re.IGNORECASE)
@@ -317,7 +317,7 @@ def extract_run_info(res_path, log_path, dir_name, has_report, master_log_name=N
                 fallback = re.search(r'Total TX.*Pkts/Flows.*:\s*(\d+)', raw_log)
                 if fallback: info['main_metric'] = f"{fallback.group(1)} Pkts"
 
-        if (not metric_found or info['main_metric'] == '-') and not (is_ndr and not has_ndr_cert):
+        if not metric_found or info['main_metric'] == '-':
             rps_match = re.search(r'Avg Session RPS[^\d]*?([\d\.]+)', html, re.IGNORECASE)
             if rps_match and float(rps_match.group(1)) > 0:
                 info['main_metric'] = f"{rps_match.group(1)} RPS"

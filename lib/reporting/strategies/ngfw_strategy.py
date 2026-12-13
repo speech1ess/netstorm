@@ -569,6 +569,32 @@ class NGFWReportStrategy(BaseReportStrategy):
         else:
             peak_html = f'<span style="color: #333333; font-weight: 800;">{peak_str}</span>'
 
+        all_failed = bool(overview_rows) and best_pass_row is None and any(
+            r['status_txt'] in ['FAIL', 'DOS', 'FATAL', 'BYPASSED', 'LEAK'] for r in overview_rows
+        )
+        all_degraded = bool(overview_rows) and best_pass_row is None and not all_failed and any(
+            r['status_txt'] == 'DEGRADED' for r in overview_rows
+        )
+        peak_color = '#c0392b' if all_failed else ('#b7791f' if all_degraded else '#333333')
+        if all_failed:
+            primary_metric_label = f"{primary_metric_label} (Fail)"
+        elif all_degraded:
+            primary_metric_label = f"{primary_metric_label} (Degraded)"
+
+        if is_rs_test and stress_actor_st.get('pps', 0) > 0:
+            rs_pps = stress_actor_st['pps']
+            rs_pps_fmt = (
+                f"{rs_pps/1e6:.2f} Mpps" if rs_pps >= 1e6
+                else f"{rs_pps/1e3:.2f} Kpps" if rs_pps >= 1e3
+                else f"{rs_pps:.0f} pps"
+            )
+            peak_html = (
+                f'<span style="color: {peak_color}; font-weight: 800;">{peak_str}</span> '
+                f'<span style="font-size: 0.65em; color: #7f8c8d; font-weight: 600; white-space: nowrap;">/ {rs_pps_fmt}</span>'
+            )
+        else:
+            peak_html = f'<span style="color: {peak_color}; font-weight: 800;">{peak_str}</span>'
+            
         target_health_html = ""
         try:
             from reporting.chart_builder import ChartDataBuilder
