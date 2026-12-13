@@ -9,10 +9,6 @@ logs/*
 # 2. Боевые результаты (оставляем только демо)
 results/*
 !results/README.md
-!results/index.html
-!results/20260323_131637/
-!results/20260323_133008/
-# ВАЖНО: никаких !results/*/** здесь быть не должно!
 
 # 3. Тяжелые артефакты нагрузки и сетевые дампы
 *.jtl
@@ -53,6 +49,7 @@ payloads/*.bin
 results/**/content/
 results/**/sbadmin2-*/
 results/**/bower_components/
+
 # 9. Infrastructure as Code (Ansible)
 iac/snapshots/
 iac/artifacts/*
@@ -68,3 +65,5 @@ iac/**/*.retry
 
 # 10. Runtime DB (scheduler)
 data/
+
+.runtime_timer.json
