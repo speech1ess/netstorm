@@ -1,0 +1,137 @@
+---
+- name: Determine whether L7 namespaces are enabled in current stand_mode
+  set_fact:
+    nic_l7_enabled: "{{ stand_profiles[stand_mode].l7_enabled | default(true) }}"
+  tags: [nic_fw_update, never]
+
+- name: Ensure firmware artifacts directory exists
+  file:
+    path: "{{ cx5_fw_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  tags: [nic_fw_update, never]
+
+- name: Copy ConnectX-5 firmware archive
+  copy:
+    src: "{{ cx5_fw_archive }}"
+    dest: "{{ cx5_fw_dir }}/{{ cx5_fw_archive }}"
+    mode: "0644"
+  tags: [nic_fw_update, never]
+
+- name: Unarchive ConnectX-5 firmware binary
+  unarchive:
+    src: "{{ cx5_fw_dir }}/{{ cx5_fw_archive }}"
+    dest: "{{ cx5_fw_dir }}"
+    remote_src: yes
+    creates: "{{ cx5_fw_dir }}/{{ cx5_fw_bin }}"
+  check_mode: no
+  when: not ansible_check_mode
+  tags: [nic_fw_update, never]
+
+- name: Query current FW version before backup
+  shell: "flint -d {{ item.value.pci_p0 }} q | awk '/FW Version:/ {print $3}'"
+  loop: "{{ nics | dict2items }}"
+  loop_control:
+    label: "{{ item.key }} ({{ item.value.pci_p0 }})"
+  register: pre_fw_versions
+  changed_when: false
+  tags: [nic_fw_update, never]
+
+- name: Dump backup of current firmware per card
+  command: "flint -d {{ item.item.value.pci_p0 }} ri {{ cx5_fw_dir }}/fw_backup_{{ item.item.value.pci_p0 }}_v{{ item.stdout | trim }}.bin"
+  args:
+    creates: "{{ cx5_fw_dir }}/fw_backup_{{ item.item.value.pci_p0 }}_v{{ item.stdout | trim }}.bin"
+  loop: "{{ pre_fw_versions.results }}"
+  loop_control:
+    label: "{{ item.item.key }} (v{{ item.stdout | trim }})"
+  tags: [nic_fw_update, never]
+
+- name: Stop TRex services before firmware update
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+  loop:
+    - trex-2-astf.service
+    - trex-2.service
+  failed_when: false
+  tags: [nic_fw_update, never]
+
+- name: Stop L7 services on card3_n1 before PCI reset
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+  loop:
+    - attacker-expose.service
+    - node_exporter-attack.service
+    - jmeter-netns.service
+    - attach-interface@webserver.service
+  when: nic_l7_enabled | bool
+  failed_when: false
+  tags: [nic_fw_update, never]
+
+- name: Flash ConnectX-5 firmware (mlxfwmanager with PSID check)
+  command: "mlxfwmanager -u -d {{ item.value.pci_p0 }} -i {{ cx5_fw_dir }}/{{ cx5_fw_bin }} -y"
+  loop: "{{ nics | dict2items }}"
+  loop_control:
+    label: "{{ item.key }} ({{ item.value.pci_p0 }})"
+  register: fw_update_result
+  changed_when: "'Up to date' not in fw_update_result.stdout"
+  tags: [nic_fw_update, never]
+
+- name: Hot-reset updated ConnectX-5 cards (mlxfwreset level 3)
+  command: "mlxfwreset -d {{ item.item.value.pci_p0 }} reset -y"
+  loop: "{{ fw_update_result.results }}"
+  loop_control:
+    label: "{{ item.item.key }} ({{ item.item.value.pci_p0 }})"
+  when: item.changed
+  tags: [nic_fw_update, never]
+
+- name: Wait for L7 netdevs to reappear in root namespace after reset
+  command: "ip link show {{ item }}"
+  loop:
+    - "{{ l7_namespaces.webserver.iface }}"
+    - "{{ l7_namespaces.jmeter.iface }}"
+  register: l7_if_check
+  until: l7_if_check.rc == 0
+  retries: 10
+  delay: 2
+  changed_when: false
+  when: nic_l7_enabled | bool
+  tags: [nic_fw_update, never]
+
+- name: Restore L7 services after PCI reset
+  systemd:
+    name: "{{ item }}"
+    state: started
+  loop:
+    - attach-interface@webserver.service
+    - jmeter-netns.service
+    - node_exporter-attack.service
+    - attacker-expose.service
+  when: nic_l7_enabled | bool
+  tags: [nic_fw_update, never]
+
+- name: Start default TRex ASTF service
+  systemd:
+    name: trex-2-astf.service
+    state: started
+  tags: [nic_fw_update, never]
+
+- name: Report firmware versions after update
+  shell: "flint -d {{ item.value.pci_p0 }} q | awk '/FW Version:/ {print $3}'"
+  loop: "{{ nics | dict2items }}"
+  loop_control:
+    label: "{{ item.key }} ({{ item.value.pci_p0 }})"
+  register: post_fw_versions
+  changed_when: false
+  tags: [nic_fw_update, never]
+
+- name: Display updated firmware summary
+  debug:
+    msg: "{{ item.item.key }} ({{ item.item.value.pci_p0 }}): FW={{ item.stdout | trim }}"
+  loop: "{{ post_fw_versions.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  tags: [nic_fw_update, never]

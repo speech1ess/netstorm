@@ -1,0 +1,100 @@
+---
+- name: Validate fw_rollback_version is provided
+  assert:
+    that:
+      - fw_rollback_version is defined
+      - fw_rollback_version | length > 0
+    fail_msg: "Укажите версию для отката: -e fw_rollback_version=16.35.4506"
+  tags: [nic_fw_rollback, never]
+
+- name: Determine whether L7 namespaces are enabled in current stand_mode
+  set_fact:
+    nic_l7_enabled: "{{ stand_profiles[stand_mode].l7_enabled | default(true) }}"
+  tags: [nic_fw_rollback, never]
+
+- name: Verify per-card backup firmware files exist
+  stat:
+    path: "{{ cx5_fw_dir }}/fw_backup_{{ item.value.pci_p0 }}_v{{ fw_rollback_version }}.bin"
+  loop: "{{ nics | dict2items }}"
+  loop_control:
+    label: "{{ item.key }} ({{ item.value.pci_p0 }})"
+  register: rollback_files
+  tags: [nic_fw_rollback, never]
+
+- name: Abort if any backup image is missing
+  assert:
+    that:
+      - item.stat.exists
+    fail_msg: "Backup image not found: {{ item.invocation.module_args.path }}"
+  loop: "{{ rollback_files.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  tags: [nic_fw_rollback, never]
+
+- name: Stop TRex services before rollback
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+  loop:
+    - trex-2-astf.service
+    - trex-2.service
+  failed_when: false
+  tags: [nic_fw_rollback, never]
+
+- name: Stop L7 services on card3_n1 before rollback
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+  loop:
+    - attacker-expose.service
+    - node_exporter-attack.service
+    - jmeter-netns.service
+    - attach-interface@webserver.service
+  when: nic_l7_enabled | bool
+  failed_when: false
+  tags: [nic_fw_rollback, never]
+
+- name: Burn rollback firmware per card
+  command: "flint -d {{ item.value.pci_p0 }} -i {{ cx5_fw_dir }}/fw_backup_{{ item.value.pci_p0 }}_v{{ fw_rollback_version }}.bin -y burn"
+  loop: "{{ nics | dict2items }}"
+  loop_control:
+    label: "{{ item.key }} ({{ item.value.pci_p0 }})"
+  tags: [nic_fw_rollback, never]
+
+- name: Hot-reset ConnectX-5 cards after rollback
+  command: "mlxfwreset -d {{ item.value.pci_p0 }} reset -y"
+  loop: "{{ nics | dict2items }}"
+  loop_control:
+    label: "{{ item.key }} ({{ item.value.pci_p0 }})"
+  tags: [nic_fw_rollback, never]
+
+- name: Wait for L7 netdevs to reappear in root namespace
+  command: "ip link show {{ item }}"
+  loop:
+    - "{{ l7_namespaces.webserver.iface }}"
+    - "{{ l7_namespaces.jmeter.iface }}"
+  register: l7_if_check
+  until: l7_if_check.rc == 0
+  retries: 10
+  delay: 2
+  changed_when: false
+  when: nic_l7_enabled | bool
+  tags: [nic_fw_rollback, never]
+
+- name: Restore L7 services after rollback
+  systemd:
+    name: "{{ item }}"
+    state: started
+  loop:
+    - attach-interface@webserver.service
+    - jmeter-netns.service
+    - node_exporter-attack.service
+    - attacker-expose.service
+  when: nic_l7_enabled | bool
+  tags: [nic_fw_rollback, never]
+
+- name: Start default TRex ASTF service
+  systemd:
+    name: trex-2-astf.service
+    state: started
+  tags: [nic_fw_rollback, never]

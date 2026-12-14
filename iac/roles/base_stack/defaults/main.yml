@@ -4,11 +4,19 @@ jmeter_version: "5.6.3"
 
 base_apt_packages:
   - chrony
+  - curl
+  - dmidecode
   - ethtool
+  - htop
   - iproute2
+  - jq
+  - lsof
   - nginx
+  - numactl
   - pciutils
   - socat
+  - tmux
+  - unzip
   - zabbix-agent
 
 # Зафиксированные рабочие версии бинарников (справочник для ребилда с нуля)

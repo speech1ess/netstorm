@@ -1,6 +1,11 @@
 ---
 expected_ofed_version: "MLNX_OFED_LINUX-24.10-3.2.5.0"
-expected_cx5_fw: "16.35.4506"
+expected_cx5_fw: "16.35.8008"
 # Для 300-400G позже можно переключить на force_relax(1) с холодным ребутом
 expected_pci_wr_ordering: "per_mkey(0)"
 nic_apply_mlxconfig: false
+
+# Артефакты для ручного обновления/отката прошивки (--tags nic_fw_update / nic_fw_rollback)
+cx5_fw_dir: "/srv/firmware"
+cx5_fw_archive: "fw-ConnectX5-rel-16_35_8008-MCX516A-CDA_Ax_Bx-UEFI-14.29.15-FlexBoot-3.6.902.bin.zip"
+cx5_fw_bin: "fw-ConnectX5-rel-16_35_8008-MCX516A-CDA_Ax_Bx-UEFI-14.29.15-FlexBoot-3.6.902.bin"

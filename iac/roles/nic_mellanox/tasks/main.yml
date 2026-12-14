@@ -1,17 +1,16 @@
 ---
 - name: Check MLNX_OFED version
-  command: ofed_info -s
-  register: ofed_check
+  shell: "ofed_info -s 2>/dev/null | tr -d ':\n' || true"
+  register: ofed_version_actual
   changed_when: false
   check_mode: no
 
 - name: Verify MLNX_OFED matches expected version
   assert:
-    quiet: true
     that:
-      - expected_ofed_version in ofed_check.stdout
-    fail_msg: "OFED mismatch: got '{{ ofed_check.stdout | trim }}', expected '{{ expected_ofed_version }}'"
-    success_msg: "OFED OK: {{ ofed_check.stdout | trim }}"
+      - ofed_version_actual.stdout == expected_ofed_version
+    fail_msg: "Expected OFED {{ expected_ofed_version }}, got {{ ofed_version_actual.stdout }}"
+    success_msg: "OFED version OK: {{ ofed_version_actual.stdout }}"
 
 - name: Check MFT management utilities exist
   stat:
@@ -20,15 +19,16 @@
     - /usr/bin/mlxfwmanager
     - /usr/bin/flint
     - /usr/bin/mlxconfig
-  register: mft_stats
+  register: mft_tools
 
 - name: Verify MFT utilities are installed
   assert:
     quiet: true
     that:
       - item.stat.exists
-    fail_msg: "Missing MFT tool: {{ item.item }} (install MLNX_OFED / MFT package)"
-  loop: "{{ mft_stats.results }}"
+    fail_msg: "Missing MFT utility: {{ item.item }}"
+    success_msg: "MFT utility present: {{ item.item }}"
+  loop: "{{ mft_tools.results }}"
   loop_control:
     label: "{{ item.item }}"
 
@@ -37,7 +37,7 @@
   loop: "{{ nics | dict2items }}"
   loop_control:
     label: "{{ item.key }} ({{ item.value.pci_p0 }})"
-  register: nic_fw_check
+  register: cx5_fw_versions
   changed_when: false
   check_mode: no
 
@@ -45,25 +45,35 @@
   assert:
     quiet: true
     that:
-      - item.stdout | trim == expected_cx5_fw
-    fail_msg: "{{ item.item.key }} ({{ item.item.value.pci_p0 }}): FW={{ item.stdout | trim }}, expected={{ expected_cx5_fw }}"
-    success_msg: "{{ item.item.key }} ({{ item.item.value.pci_p0 }}): FW OK ({{ item.stdout | trim }})"
-  loop: "{{ nic_fw_check.results }}"
+      - (item.stdout | trim) == expected_cx5_fw
+    fail_msg: "Card {{ item.item.key }} ({{ item.item.value.pci_p0 }}) FW is '{{ item.stdout | trim }}', expected '{{ expected_cx5_fw }}'"
+    success_msg: "Card {{ item.item.key }} ({{ item.item.value.pci_p0 }}) FW OK: {{ item.stdout | trim }}"
+  loop: "{{ cx5_fw_versions.results }}"
   loop_control:
     label: "{{ item.item.key }}"
 
 - name: Query PCI_WR_ORDERING on all 4 cards
-  shell: "mlxconfig -d {{ item.value.pci_p0 }} q | awk '/PCI_WR_ORDERING/ {print $2}'"
+  shell: "mlxconfig -d {{ item.value.pci_p0 }} q 2>/dev/null | awk '/PCI_WR_ORDERING/ {print $2}'"
   loop: "{{ nics | dict2items }}"
   loop_control:
     label: "{{ item.key }} ({{ item.value.pci_p0 }})"
-  register: nic_mlx_check
+  register: pci_wr_ordering_actual
   changed_when: false
   check_mode: no
 
 - name: Report PCI_WR_ORDERING status per card
   debug:
     msg: "{{ item.item.key }} ({{ item.item.value.pci_p0 }}): PCI_WR_ORDERING={{ item.stdout | trim }} (target={{ expected_pci_wr_ordering }})"
-  loop: "{{ nic_mlx_check.results }}"
+  loop: "{{ pci_wr_ordering_actual.results }}"
   loop_control:
     label: "{{ item.item.key }}"
+
+- name: Run ConnectX-5 firmware update (opt-in only)
+  include_tasks: fw_update.yml
+  when: "'nic_fw_update' in ansible_run_tags"
+  tags: [nic_fw_update, never]
+
+- name: Run ConnectX-5 firmware rollback (opt-in only)
+  include_tasks: fw_rollback.yml
+  when: "'nic_fw_rollback' in ansible_run_tags"
+  tags: [nic_fw_rollback, never]
