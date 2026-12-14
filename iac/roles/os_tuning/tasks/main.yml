@@ -9,6 +9,7 @@
     - nohz_full
     - rcu_nocbs
   notify: update grub
+  tags: [grub_isolcpus]
 
 - name: Deploy sysctl tuning (/etc/sysctl.d/99-netstorm-tuning.conf)
   template:

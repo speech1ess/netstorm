@@ -65,3 +65,4 @@
 
 - name: Configure Grafana dashboards provisioning
   import_tasks: grafana.yml
+  tags: [grafana_dashboards]

@@ -35,9 +35,9 @@ l7_namespaces:
 stand_profiles:
   1p_current:
     l7_enabled: true
-    hugepages_node0_1g: 48
+    hugepages_node0_1g: 64
     hugepages_node1_1g: 0
-    limit_memory: "49152,0"
+    limit_memory: "65536,0"
     dp_flows: 30000000
     bandwidth_gb: 100
     c: 20
@@ -48,9 +48,9 @@ stand_profiles:
 
   2p_l7:
     l7_enabled: true
-    hugepages_node0_1g: 40
-    hugepages_node1_1g: 40
-    limit_memory: "40960,40960"
+    hugepages_node0_1g: 64
+    hugepages_node1_1g: 64
+    limit_memory: "65536,65536"
     dp_flows: 20000000
     bandwidth_gb: 200
     c: 20
@@ -63,9 +63,9 @@ stand_profiles:
 
   3p_l7:
     l7_enabled: true
-    hugepages_node0_1g: 44
-    hugepages_node1_1g: 36
-    limit_memory: "45056,36864"
+    hugepages_node0_1g: 64
+    hugepages_node1_1g: 64
+    limit_memory: "65536,65536"
     dp_flows: 20000000
     bandwidth_gb: 300
     c: 10
@@ -78,9 +78,9 @@ stand_profiles:
 
   4p_pure:
     l7_enabled: false
-    hugepages_node0_1g: 44
-    hugepages_node1_1g: 44
-    limit_memory: "45056,45056"
+    hugepages_node0_1g: 64
+    hugepages_node1_1g: 64
+    limit_memory: "65536,65536"
     dp_flows: 20000000
     bandwidth_gb: 400
     c: 10
