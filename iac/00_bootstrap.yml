@@ -1,0 +1,74 @@
+---
+- name: Bootstrap service user, SSH key and sudoers for Ansible
+  hosts: linux
+  gather_facts: yes
+  become: yes
+
+  tasks:
+    - name: Ensure ansible group exists
+      ansible.builtin.group:
+        name: ansible
+        state: present
+
+    - name: Ensure ansible service user exists
+      ansible.builtin.user:
+        name: ansible
+        group: ansible
+        groups: ""
+        append: no
+        shell: /bin/bash
+        create_home: yes
+        state: present
+
+    - name: Verify ansible_pub_key is defined
+      ansible.builtin.assert:
+        that:
+          - ansible_pub_key is defined
+          - ansible_pub_key | length > 0
+        fail_msg: "ansible_pub_key must be set in inventory/group_vars"
+
+    - name: Deploy authorized SSH key for ansible user
+      ansible.posix.authorized_key:
+        user: ansible
+        state: present
+        key: "{{ ansible_pub_key }}"
+
+    - name: Remove legacy unprefixed sudoers file if present
+      ansible.builtin.file:
+        path: /etc/sudoers.d/ansible
+        state: absent
+
+    - name: Configure passwordless sudo for ansible user
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/99-ansible
+        content: "ansible ALL=(ALL:ALL) NOPASSWD: ALL\n"
+        owner: root
+        group: root
+        mode: "0440"
+        validate: /usr/sbin/visudo -csf %s
+
+    - name: Ensure SSH key access for local admin user (lockout protection)
+      ansible.posix.authorized_key:
+        user: "{{ local_admin_user }}"
+        state: present
+        key: "{{ admin_pub_key }}"
+      when:
+        - local_admin_user is defined and (local_admin_user | length > 0)
+        - admin_pub_key is defined and (admin_pub_key | length > 0)
+
+    - name: Ensure local admin user is in sudo group
+      ansible.builtin.user:
+        name: "{{ local_admin_user }}"
+        groups: sudo
+        append: yes
+      when: local_admin_user is defined and (local_admin_user | length > 0)
+
+    - name: Allow local admin user to switch to ansible without password
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/90-local-admin-ansible
+        content: "{{ local_admin_user }} ALL=(ansible) NOPASSWD: ALL\n"
+        owner: root
+        group: root
+        mode: "0440"
+        validate: /usr/sbin/visudo -csf %s
+      when: local_admin_user is defined and (local_admin_user | length > 0)

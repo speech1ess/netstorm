@@ -1,0 +1,4 @@
+---
+ansible_user: admin
+eltex_pass_file: /home/ansible/.ssh/eltex_pass
+huawei_ssh_key_file: /home/ansible/.ssh/id_rsa_huawei

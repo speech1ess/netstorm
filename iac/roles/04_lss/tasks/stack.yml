@@ -1,0 +1,29 @@
+---
+- name: Ensure LSS APT packages are installed
+  ansible.builtin.apt:
+    name: "{{ base_apt_packages }}"
+    state: present
+    update_cache: "{{ (apt_update_cache | bool) or (apt_sources_cfg.changed | default(false)) }}"
+
+- name: Ensure /opt/jmeter symlink points to JMeter {{ jmeter_version }}
+  ansible.builtin.file:
+    src: "/opt/apache-jmeter-{{ jmeter_version }}"
+    dest: /opt/jmeter
+    state: link
+
+- name: Check required non-APT stack binaries
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ required_binaries }}"
+  register: bin_stats
+
+- name: Verify all required stack binaries are present
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - item.stat.exists
+    fail_msg: "Missing {{ item.item }} (put release tarball in /opt/pmi/iac/artifacts/ for fresh deploy)"
+    success_msg: "Present: {{ item.item }}"
+  loop: "{{ bin_stats.results }}"
+  loop_control:
+    label: "{{ item.item }}"

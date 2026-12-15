@@ -1,0 +1,12 @@
+---
+- name: LSS base stack and binaries
+  ansible.builtin.import_tasks: stack.yml
+  tags: [lss_stack]
+
+- name: LSS stand mode, L7 namespaces and TRex config
+  ansible.builtin.import_tasks: stand_mode.yml
+  tags: [stand_mode]
+
+- name: NetStorm orchestrator services
+  ansible.builtin.import_tasks: services.yml
+  tags: [netstorm_services]

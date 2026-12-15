@@ -1,0 +1,35 @@
+---
+- name: Common OS, APT & NTP baseline
+  hosts: linux
+  gather_facts: true
+  become: true
+  roles:
+    - role: 01_system_base
+      tags: [system_base, common]
+
+- name: NetStorm Backup Storage Target
+  hosts: monitoring
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Configure backup target user and directory
+      ansible.builtin.import_role:
+        name: 06_backup
+        tasks_from: target.yml
+      tags: [backup]
+
+- name: NetStorm Generator Infrastructure
+  hosts: generators
+  gather_facts: true
+  become: true
+  roles:
+    - role: 02_nic_mellanox
+      tags: [nic_mellanox]
+    - role: 03_os_tuning
+      tags: [os_tuning]
+    - role: 04_lss
+      tags: [lss]
+    - role: 05_telemetry
+      tags: [telemetry]
+    - role: 06_backup
+      tags: [backup]

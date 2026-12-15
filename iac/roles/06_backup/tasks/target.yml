@@ -1,0 +1,26 @@
+---
+- name: Ensure netstorm-backup system user exists
+  ansible.builtin.user:
+    name: "{{ backup_remote_user }}"
+    shell: /bin/bash
+    create_home: true
+    system: true
+    state: present
+  when: backup_remote_user != "root"
+
+- name: Deploy authorized SSH key for netstorm-backup user
+  ansible.posix.authorized_key:
+    user: "{{ backup_remote_user }}"
+    state: present
+    key: "{{ backup_pub_key }}"
+  when:
+    - backup_pub_key is defined
+    - backup_pub_key | length > 0
+
+- name: Ensure backup target directory exists with restricted ownership
+  ansible.builtin.file:
+    path: "{{ backup_remote_dir }}"
+    state: directory
+    owner: "{{ backup_remote_user }}"
+    group: "{{ backup_remote_user }}"
+    mode: "0750"

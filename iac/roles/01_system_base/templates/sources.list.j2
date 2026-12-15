@@ -1,0 +1,4 @@
+# Managed by Ansible (NetStorm IaC) - {{ os_key }}
+{% for repo in apt_sources_by_os[os_key] %}
+{{ repo }}
+{% endfor %}

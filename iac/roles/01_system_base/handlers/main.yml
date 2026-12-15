@@ -1,0 +1,7 @@
+---
+- name: restart chrony
+  ansible.builtin.systemd:
+    name: chrony
+    state: restarted
+    enabled: yes
+  when: not (ansible_check_mode and (chrony_pkg.changed | default(false)))

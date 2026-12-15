@@ -1,0 +1,39 @@
+---
+- name: Build OS key from gathered facts
+  ansible.builtin.set_fact:
+    os_key: "{{ ansible_facts['distribution'] }}_{{ ansible_facts['distribution_major_version'] }}"
+
+- name: Configure APT repositories for {{ os_key }}
+  ansible.builtin.template:
+    src: sources.list.j2
+    dest: /etc/apt/sources.list
+    owner: root
+    group: root
+    mode: "0644"
+  when: os_key in apt_sources_by_os
+  register: apt_sources_cfg
+
+- name: Ensure common and host-specific APT packages are installed
+  ansible.builtin.apt:
+    name: "{{ common_apt_packages + extra_apt_packages }}"
+    state: present
+    update_cache: "{{ (apt_update_cache | bool) or (apt_sources_cfg.changed | default(false)) }}"
+    install_recommends: false
+
+- name: Configure daily egress keepalive ping
+  ansible.builtin.cron:
+    name: "NetStorm daily egress keepalive"
+    user: root
+    job: "ping -c 3 {{ egress_keepalive_target }} >> {{ egress_keepalive_log }} 2>&1"
+    cron_file: netstorm-egress-keepalive
+    minute: "{{ egress_keepalive_cron.split()[0] }}"
+    hour: "{{ egress_keepalive_cron.split()[1] }}"
+    day: "{{ egress_keepalive_cron.split()[2] }}"
+    month: "{{ egress_keepalive_cron.split()[3] }}"
+    weekday: "{{ egress_keepalive_cron.split()[4] }}"
+    state: "{{ 'present' if (egress_keepalive_enabled | bool) else 'absent' }}"
+  when: egress_keepalive_target | length > 0
+
+- name: Configure chrony time synchronization
+  ansible.builtin.import_tasks: chrony.yml
+  tags: [chrony]

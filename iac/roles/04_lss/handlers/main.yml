@@ -1,0 +1,40 @@
+---
+- name: Reload systemd daemon
+  ansible.builtin.systemd:
+    daemon_reload: yes
+  listen: reload trex stack
+
+- name: Stop TRex services before hugepages/config reload
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+  loop:
+    - trex-2-astf.service
+    - trex-2.service
+  failed_when: false
+  listen: reload trex stack
+
+- name: Ensure legacy STL TRex service is disabled on boot
+  ansible.builtin.systemd:
+    name: trex-2.service
+    enabled: no
+  failed_when: false
+  listen: reload trex stack
+
+- name: Re-apply 1G hugepages allocation
+  ansible.builtin.systemd:
+    name: hugepages-allocate.service
+    state: restarted
+    enabled: yes
+  listen: reload trex stack
+
+- name: Start default TRex ASTF service
+  ansible.builtin.systemd:
+    name: trex-2-astf.service
+    state: started
+    enabled: yes
+  listen: reload trex stack
+
+- name: reload systemd netstorm
+  ansible.builtin.systemd:
+    daemon_reload: yes

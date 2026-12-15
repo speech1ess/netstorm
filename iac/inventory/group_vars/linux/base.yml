@@ -1,0 +1,9 @@
+---
+admin_pub_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIASal01t8tRoJWDtkOFvON97cL6/gvbscNbbVH4FkcfH roman.gilev@gmail.com"
+ansible_pub_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMiEJNFIMWLPx8dBW+8wJc0Ax6YvOWSCpEYT1Tt5Gkn8 ansible@debian-trex-1"
+backup_pub_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICq6pHMT1S50cjb08z0nAol8zgsMOriTn3Czs899jHdZ netstorm-backup@debian-trex-1"
+
+ansible_connection: ssh
+ansible_user: ansible
+ansible_ssh_private_key_file: /home/ansible/.ssh/id_ed25519_ansible
+ansible_python_interpreter: /usr/bin/python3

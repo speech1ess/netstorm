@@ -1,0 +1,74 @@
+---
+- name: Backup running configurations from network switches
+  hosts: switches
+  connection: local
+  gather_facts: false
+  become: false
+
+  vars:
+    switch_backup_dir: "{{ playbook_dir }}/configs/switches"
+    switch_backup_owner: "trex-1"
+
+  tasks:
+    - name: Ensure switch configs directory exists
+      ansible.builtin.file:
+        path: "{{ switch_backup_dir }}"
+        state: directory
+        owner: "{{ switch_backup_owner }}"
+        group: "{{ switch_backup_owner }}"
+        mode: "0755"
+      become: true
+      run_once: true
+
+    - name: Fetch running-config from Eltex switches
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          fifo=$(mktemp -u /tmp/eltex_in.XXXXXX)
+          mkfifo "$fifo"
+          exec 3<>"$fifo"
+          rm -f "$fifo"
+          raw=$(timeout 45 sshpass -f "{{ eltex_pass_file }}" ssh -o StrictHostKeyChecking=accept-new "{{ ansible_user }}@{{ ansible_host }}" "show running-config" <&3)
+          rc=$?
+          exec 3>&-
+          [ "$rc" -eq 124 ] && exit 124
+          printf '%s\n' "$raw" | tr -d '\r'
+      when: "'eltex' in group_names"
+      register: eltex_raw
+      changed_when: false
+      check_mode: false
+
+    - name: Fetch current-configuration from Huawei switches
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          raw=$(printf "screen-length 0 temporary\ndisplay current-configuration\nquit\n" \
+            | timeout 45 ssh -T -i "{{ huawei_ssh_key_file }}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new "{{ ansible_user }}@{{ ansible_host }}")
+          rc=$?
+          [ "$rc" -eq 124 ] && exit 124
+          printf '%s\n' "$raw" | tr -d '\r' | awk '/^!Software Version/{p=1} p{print} p && /^return$/{exit}'
+      when: "'huawei' in group_names"
+      register: huawei_raw
+      changed_when: false
+      check_mode: false
+
+    - name: Set normalized switch config text
+      ansible.builtin.set_fact:
+        switch_cfg_text: "{{ (eltex_raw.stdout if 'eltex' in group_names else huawei_raw.stdout) ~ '\n' }}"
+        switch_cfg_end_marker: "{{ '^end$' if 'eltex' in group_names else '^return$' }}"
+
+    - name: Validate fetched switch config is complete
+      ansible.builtin.assert:
+        that:
+          - switch_cfg_text | length > 200
+          - switch_cfg_text is regex('(?m)' ~ switch_cfg_end_marker)
+        fail_msg: "Incomplete or empty config fetched from {{ inventory_hostname }} ({{ ansible_host }})"
+
+    - name: Save switch configuration to repository
+      ansible.builtin.copy:
+        content: "{{ switch_cfg_text }}"
+        dest: "{{ switch_backup_dir }}/{{ inventory_hostname }}.cfg"
+        owner: "{{ switch_backup_owner }}"
+        group: "{{ switch_backup_owner }}"
+        mode: "0644"
+      become: true

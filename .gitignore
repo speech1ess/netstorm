@@ -62,6 +62,7 @@ iac/**/*.key
 iac/**/*.pem
 iac/**/*.crt
 iac/**/*.retry
+iac/configs/switches/*.cfg
 
 # 10. Runtime DB (scheduler)
 data/
