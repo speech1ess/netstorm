@@ -37,4 +37,3 @@ required_binaries:
   - /usr/local/bin/process-exporter
   - /usr/local/bin/nginx-prometheus-exporter
   - /usr/bin/java
-  - /usr/sbin/grafana-server

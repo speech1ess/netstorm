@@ -1,4 +1,7 @@
 ---
+- name: Mount dedicated backup volume if configured
+  ansible.builtin.import_tasks: mount_target.yml
+  
 - name: Ensure netstorm-backup system user exists
   ansible.builtin.user:
     name: "{{ backup_remote_user }}"
@@ -24,3 +27,7 @@
     owner: "{{ backup_remote_user }}"
     group: "{{ backup_remote_user }}"
     mode: "0750"
+
+- name: Configure local monitoring node backups (Grafana, Zabbix PG, configs)
+  ansible.builtin.import_tasks: monitor_backup.yml
+  tags: [backup, monitor_backup]

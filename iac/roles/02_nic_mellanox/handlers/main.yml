@@ -1,0 +1,11 @@
+---
+- name: Restart netstorm-nic-l1
+  ansible.builtin.systemd:
+    name: netstorm-nic-l1.service
+    state: restarted
+
+- name: Reload systemd and restart netstorm-nic-l1
+  ansible.builtin.systemd:
+    name: netstorm-nic-l1.service
+    daemon_reload: true
+    state: restarted

@@ -1,0 +1,7 @@
+---
+- name: Ensure Zabbix, PostgreSQL, Nginx, PHP-FPM and SNMP services are enabled and running
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: "{{ monitoring_zabbix_services }}"

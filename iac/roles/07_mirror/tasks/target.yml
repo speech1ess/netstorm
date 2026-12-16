@@ -1,0 +1,66 @@
+---
+- name: Ensure nginx, rsync and btrfs tools are installed on mirror target
+  ansible.builtin.apt:
+    name:
+      - nginx
+      - rsync
+      - btrfs-progs
+      - compsize
+    state: present
+    update_cache: false
+
+- name: Ensure netstorm-mirror system user exists
+  ansible.builtin.user:
+    name: "{{ mirror_remote_user }}"
+    group: www-data
+    shell: /bin/bash
+    create_home: true
+    system: true
+    state: present
+  when: mirror_remote_user != "root"
+
+- name: Deploy authorized SSH key for netstorm-mirror user
+  ansible.posix.authorized_key:
+    user: "{{ mirror_remote_user }}"
+    state: present
+    key: "{{ mirror_pub_key }}"
+  when:
+    - mirror_pub_key is defined
+    - mirror_pub_key | length > 0
+
+- name: Mount dedicated mirror volume if configured
+  ansible.builtin.import_tasks: mount_target.yml
+
+- name: Ensure mirror root directory has nginx-readable ownership and setgid
+  ansible.builtin.file:
+    path: "{{ mirror_remote_dir }}"
+    state: directory
+    owner: "{{ mirror_remote_user }}"
+    group: www-data
+    mode: "2755"
+
+- name: Deploy Nginx showcase configuration
+  ansible.builtin.template:
+    src: nginx-mirror.conf.j2
+    dest: /etc/nginx/sites-available/netstorm-mirror
+    mode: "0644"
+  notify: reload nginx mirror
+
+- name: Enable netstorm-mirror Nginx site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/netstorm-mirror
+    dest: /etc/nginx/sites-enabled/netstorm-mirror
+    state: link
+  notify: reload nginx mirror
+
+- name: Disable default Nginx site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: reload nginx mirror
+
+- name: Ensure nginx service is enabled and running
+  ansible.builtin.systemd:
+    name: nginx
+    enabled: true
+    state: started

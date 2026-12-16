@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -u
+
+apply_port() {
+  local iface="$1" ns="$2" alias_val="$3" autoneg="$4" speed="$5" fec="$6"
+  local run_prefix=()
+
+  if [ -e "/sys/class/net/$iface" ]; then
+    run_prefix=()
+  elif [ "$ns" != "root" ] && ip netns exec "$ns" test -e "/sys/class/net/$iface" 2>/dev/null; then
+    run_prefix=(ip netns exec "$ns")
+  else
+    echo "WARN: interface $iface not found in root or netns $ns" >&2
+    return 0
+  fi
+
+  "${run_prefix[@]}" ip link set dev "$iface" alias "$alias_val"
+
+  if [ -n "$autoneg" ] && [ -n "$speed" ]; then
+    "${run_prefix[@]}" ip link set dev "$iface" up
+    "${run_prefix[@]}" ethtool -s "$iface" autoneg "$autoneg" speed "$speed" duplex full
+  fi
+
+  if [ -n "$fec" ]; then
+    "${run_prefix[@]}" ethtool --set-fec "$iface" encoding "$fec"
+  fi
+}
+
+{% for p in nic_ports %}
+apply_port "{{ p.iface }}" "{{ p.netns | default('root') }}" "{{ p.chassis }} ({{ p.switch_port }})" "{{ p.autoneg | default('') }}" "{{ p.speed | default('') }}" "{{ p.fec | default('') }}"
+{% endfor %}

@@ -1,0 +1,11 @@
+# Managed by Ansible (NetStorm IaC)
+apiVersion: 1
+
+datasources:
+  - name: VictoriaMetrics
+    type: victoriametrics-metrics-datasource
+    uid: "{{ grafana_vm_datasource_uid }}"
+    access: proxy
+    url: "{{ grafana_vm_url }}"
+    isDefault: true
+    editable: true

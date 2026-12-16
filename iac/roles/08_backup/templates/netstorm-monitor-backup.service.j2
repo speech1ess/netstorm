@@ -1,0 +1,11 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=NetStorm Monitoring Node Local Backup (Grafana, Zabbix PG, Configs)
+After=postgresql.service grafana-server.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/netstorm-monitor-backup.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6

@@ -1,0 +1,10 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=NetStorm Results Mirror Sync
+After=network-online.target
+
+[Service]
+Type=oneshot
+Nice=15
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/netstorm-mirror.sh

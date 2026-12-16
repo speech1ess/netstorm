@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Managed by Ansible (NetStorm IaC)
+set -euo pipefail
+umask 077
+
+exec 9>/var/lock/netstorm-monitor-backup.lock
+if ! flock -n 9; then
+    echo "[!] Another netstorm-monitor-backup run is already in progress, exiting."
+    exit 0
+fi
+
+MOUNT_ROOT="{{ backup_remote_dir | default('/srv/netstorm-backup') }}"
+BACKUP_ROOT="{{ monitor_backup_dir }}"
+MIN_FREE_GB={{ monitor_backup_min_free_gb }}
+PG_DB="{{ monitor_backup_pg_db }}"
+TS=$(date +%Y%m%d_%H%M%S)
+
+if ! mountpoint -q "${MOUNT_ROOT}"; then
+    echo "[ERROR] ${MOUNT_ROOT} is not mounted, refusing to write backup to root FS" >&2
+    exit 1
+fi
+
+AVAIL_GB=$(df -BG "${MOUNT_ROOT}" | awk 'NR==2 {gsub(/G/, "", $4); print $4}')
+if [ -z "${AVAIL_GB}" ] || [ "${AVAIL_GB}" -lt "${MIN_FREE_GB}" ]; then
+    echo "[ERROR] Insufficient free space on ${MOUNT_ROOT} (${AVAIL_GB:-unknown}G < ${MIN_FREE_GB}G)" >&2
+    exit 1
+fi
+
+mkdir -p "${BACKUP_ROOT}"/{grafana,zabbix-config,zabbix-full,configs}
+
+# 1. Hot consistent backup of Grafana SQLite DB via Python sqlite3.backup()
+GRAFANA_DB="/var/lib/grafana/grafana.db"
+if [ -f "${GRAFANA_DB}" ]; then
+    echo "[*] Backing up Grafana DB..."
+    TMP_DB="${BACKUP_ROOT}/grafana/.grafana-${TS}.db.tmp"
+    OUT_DB="${BACKUP_ROOT}/grafana/grafana-${TS}.db.zst"
+    python3 - "${GRAFANA_DB}" "${TMP_DB}" << 'PY'
+import sqlite3, sys
+src = sqlite3.connect(sys.argv[1])
+dst = sqlite3.connect(sys.argv[2])
+with dst:
+    src.backup(dst)
+dst.close()
+src.close()
+PY
+    zstd -q -T2 -3 --rm "${TMP_DB}" -o "${OUT_DB}.tmp"
+    mv "${OUT_DB}.tmp" "${OUT_DB}"
+fi
+
+# 2. Zabbix PostgreSQL config-only dump (excluding TimescaleDB chunks & history/trends)
+echo "[*] Dumping Zabbix PostgreSQL config-only (${PG_DB})..."
+OUT_CFG="${BACKUP_ROOT}/zabbix-config/zabbix-config-${TS}.sql.zst"
+su -s /bin/bash postgres -c "pg_dump -d '${PG_DB}' --format=plain \
+    --exclude-table-data='_timescaledb_internal._hyper_*' \
+    --exclude-table-data='public.history*' \
+    --exclude-table-data='public.trends*' \
+    --exclude-table-data='public.auditlog*'" \
+    | zstd -q -T2 -3 -o "${OUT_CFG}.tmp"
+mv "${OUT_CFG}.tmp" "${OUT_CFG}"
+
+{% if monitor_backup_pg_full_enabled | bool %}
+# 3. Full Zabbix PostgreSQL dump (custom format without inner zlib, compressed by zstd)
+echo "[*] Dumping full Zabbix PostgreSQL (${PG_DB})..."
+OUT_FULL="${BACKUP_ROOT}/zabbix-full/zabbix-full-${TS}.dump.zst"
+su -s /bin/bash postgres -c "pg_dump -d '${PG_DB}' --format=custom --compress=0" \
+    | zstd -q -T2 -3 -o "${OUT_FULL}.tmp"
+mv "${OUT_FULL}.tmp" "${OUT_FULL}"
+{% endif %}
+
+# 4. Stack configuration files
+echo "[*] Archiving monitoring stack configs..."
+CONFIG_PATHS=()
+for p in /etc/zabbix /etc/grafana /etc/postgresql/15/main /etc/nginx /etc/snmp; do
+    [ -e "${p}" ] && CONFIG_PATHS+=("${p}")
+done
+if [ -n "${CONFIG_PATHS[*]:-}" ]; then
+    OUT_ETC="${BACKUP_ROOT}/configs/monitor-configs-${TS}.tar.zst"
+    tar -cf - "${CONFIG_PATHS[@]}" 2>/dev/null | zstd -q -T2 -3 -o "${OUT_ETC}.tmp"
+    mv "${OUT_ETC}.tmp" "${OUT_ETC}"
+fi
+
+# 5. Retention cleanup (only runs after successful dumps)
+echo "[*] Pruning backups older than retention policy..."
+find "${BACKUP_ROOT}/grafana" "${BACKUP_ROOT}/zabbix-config" "${BACKUP_ROOT}/configs" \
+    -type f -name '*.zst' -mtime +{{ monitor_backup_retain_days }} -delete
+find "${BACKUP_ROOT}/zabbix-full" \
+    -type f -name '*.zst' -mtime +{{ monitor_backup_pg_full_retain_days }} -delete
+
+echo "[OK] Monitor backup finished at $(date -Is)"

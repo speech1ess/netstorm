@@ -1,0 +1,8 @@
+---
+- name: Ensure Zabbix and PostgreSQL monitoring stack services are running
+  ansible.builtin.import_tasks: zabbix_stack.yml
+  tags: [monitoring, zabbix]
+
+- name: Configure Grafana server, plugins and dashboards
+  ansible.builtin.import_tasks: grafana.yml
+  tags: [monitoring, grafana]

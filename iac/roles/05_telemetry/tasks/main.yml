@@ -62,8 +62,3 @@
     - node_exporter-attack.service
     - attacker-expose.service
   when: mon_l7_enabled | bool
-
-- name: Configure Grafana dashboards provisioning
-  ansible.builtin.import_tasks: grafana.yml
-  when: telemetry_deploy_grafana_dashboards | bool
-  tags: [grafana_dashboards]

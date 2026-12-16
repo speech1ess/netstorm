@@ -1,0 +1,9 @@
+CHASSIS_PORT	SWITCH_PORT	IFACE	NETNS	MAC	PCI	NUMA	DRIVER	STATE	TRANSCEIVER
+b1	SW-IEP:hu1/0/21	ens1f0np0	root	0c:42:a1:84:f3:f4	0000:17:00.0	0	mlx5_core	up	OEM QSFP-100G-LR4-S (QG95820003)
+b2	SW-IEP:hu1/0/24	ens1f1np1	root	0c:42:a1:84:f3:f5	0000:17:00.1	0	mlx5_core	up	B4T QSFP-100G-DAC-3M (3m)
+c1	SW-IEP:hu1/0/25	ens5f0np0	root	b8:ce:f6:83:98:aa	0000:31:00.0	0	mlx5_core	up	FIBO FT-Q100-AOC15m (15m)
+c2	SW-IEP:hu1/0/26	ens5f1np1	root	b8:ce:f6:83:98:ab	0000:31:00.1	0	mlx5_core	up	FIBO FT-Q100-AOC15m (15m)
+a1	SW-IEP:hu1/0/23	ens25f0np0	root	b8:ce:f6:83:b0:62	0000:ca:00.0	1	mlx5_core	up	JUNIPER-AMPHENOL NDAAFJ-J104 (5m)
+a2	SW-IEP:hu1/0/22	ens25f1np1	root	b8:ce:f6:83:b0:63	0000:ca:00.1	1	mlx5_core	up	OEM QSFP-100G-LR4-S (QG95820002)
+d1	SW-IEP:hu1/0/3	ens29f0np0	webserver	b8:ce:f6:83:9c:f2	0000:e3:00.0	1	mlx5_core	up	Mellanox MFA1A00-C015 (15m)
+d2	SW-IEP:hu1/0/4	ens29f1np1	vlan500-jmeter	b8:ce:f6:83:9c:f3	0000:e3:00.1	1	mlx5_core	up	Mellanox MFA1A00-C015 (15m)

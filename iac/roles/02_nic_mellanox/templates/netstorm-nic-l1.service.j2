@@ -1,0 +1,13 @@
+[Unit]
+Description=NetStorm ConnectX-5 ifalias and L1/FEC persistence
+After=systemd-udev-settle.service network-pre.target
+Wants=systemd-udev-settle.service
+Before=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/netstorm-nic-l1.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

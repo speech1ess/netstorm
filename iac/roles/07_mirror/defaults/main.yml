@@ -1,0 +1,19 @@
+---
+mirror_remote_host: "{{ hostvars['netstorm-mirror'].ansible_host | default('') }}"
+mirror_remote_user: "netstorm-mirror"
+mirror_remote_dir: "/www"
+mirror_ssh_key: "/home/ansible/.ssh/id_ed25519_mirror"
+mirror_pub_key: ""
+
+mirror_fs_type: "btrfs"
+mirror_fs_opts: "defaults,noatime,compress-force=zstd:3,space_cache=v2,nofail,x-systemd.device-timeout=10s"
+mirror_min_free_gb: 20
+
+mirror_nginx_port: 8080
+mirror_results_dir: "/opt/pmi/results"
+mirror_rsync_delete: false
+mirror_rsync_compress_choice: "zstd"
+mirror_rsync_compress_level: 3
+
+mirror_timer_enabled: false
+mirror_schedule_oncalendar: "hourly"

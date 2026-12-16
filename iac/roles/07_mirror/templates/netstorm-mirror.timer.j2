@@ -1,0 +1,10 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=Schedule NetStorm Results Mirror Sync
+
+[Timer]
+OnCalendar={{ mirror_schedule_oncalendar }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

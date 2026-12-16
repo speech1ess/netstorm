@@ -1,0 +1,102 @@
+---
+- name: Check whether Grafana package is already installed
+  ansible.builtin.command: dpkg-query -W -f='${Status}' grafana
+  register: grafana_dpkg_check
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+- name: Install Grafana from local artifact when absent
+  when: grafana_dpkg_check.rc != 0
+  block:
+    - name: Copy Grafana .deb package to target host
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/artifacts/{{ grafana_deb_artifact }}"
+        dest: "/tmp/{{ grafana_deb_artifact }}"
+        mode: "0644"
+
+    - name: Install Grafana .deb package
+      ansible.builtin.apt:
+        deb: "/tmp/{{ grafana_deb_artifact }}"
+        state: present
+
+- name: Ensure unzip is installed for Grafana plugin archives
+  ansible.builtin.apt:
+    name: unzip
+    state: present
+    update_cache: false
+
+- name: Ensure Grafana plugins directory exists
+  ansible.builtin.file:
+    path: /var/lib/grafana/plugins
+    state: directory
+    owner: grafana
+    group: grafana
+    mode: "0755"
+
+- name: Install VictoriaMetrics datasource plugin from artifact (if missing)
+  ansible.builtin.unarchive:
+    src: "{{ playbook_dir }}/artifacts/{{ grafana_vm_plugin_archive }}"
+    dest: /var/lib/grafana/plugins/
+    creates: /var/lib/grafana/plugins/victoriametrics-metrics-datasource/plugin.json
+    owner: grafana
+    group: grafana
+  notify: restart grafana-server
+
+- name: Install Zabbix app plugin from artifact (if missing)
+  ansible.builtin.unarchive:
+    src: "{{ playbook_dir }}/artifacts/{{ grafana_zabbix_plugin_archive }}"
+    dest: /var/lib/grafana/plugins/
+    creates: /var/lib/grafana/plugins/alexanderzobnin-zabbix-app/plugin.json
+    owner: grafana
+    group: grafana
+  notify: restart grafana-server
+
+- name: Deploy VictoriaMetrics datasource provisioning config
+  ansible.builtin.template:
+    src: grafana-datasource-vm.yaml.j2
+    dest: /etc/grafana/provisioning/datasources/victoriametrics.yaml
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: restart grafana-server
+
+- name: Ensure Grafana dashboard directories exist
+  ansible.builtin.file:
+    path: "/var/lib/grafana/dashboards/{{ item }}"
+    state: directory
+    owner: grafana
+    group: grafana
+    mode: "0755"
+  loop:
+    - netstorm
+    - dut
+  when: grafana_provision_dashboards | bool
+
+- name: Deploy Grafana dashboard JSON files by folder
+  ansible.builtin.copy:
+    src: "grafana/dashboards/{{ item }}/"
+    dest: "/var/lib/grafana/dashboards/{{ item }}/"
+    owner: grafana
+    group: grafana
+    mode: "0644"
+  loop:
+    - netstorm
+    - dut
+  when: grafana_provision_dashboards | bool
+
+- name: Deploy Grafana dashboard provisioning config
+  ansible.builtin.template:
+    src: grafana-dashboards.yaml.j2
+    dest: /etc/grafana/provisioning/dashboards/netstorm.yaml
+    owner: root
+    group: grafana
+    mode: "0640"
+  when: grafana_provision_dashboards | bool
+  notify: restart grafana-server
+
+- name: Ensure grafana-server service is enabled and running
+  ansible.builtin.systemd:
+    name: grafana-server
+    enabled: true
+    state: started

@@ -40,3 +40,7 @@
     state: started
     daemon_reload: yes
   when: cpufreq_unit_stat.stat.exists or not ansible_check_mode
+
+- name: Configure RAID1 fstab, initramfs and secondary ESP sync
+  ansible.builtin.import_tasks: raid_storage.yml
+  tags: [raid_storage]

@@ -1,0 +1,20 @@
+---
+- name: Ensure backup mountpoint directory exists
+  ansible.builtin.file:
+    path: "{{ backup_remote_dir }}"
+    state: directory
+    owner: "{{ backup_remote_user }}"
+    group: "{{ backup_remote_user }}"
+    mode: "0750"
+
+- name: Mount dedicated backup volume by UUID if defined
+  ansible.posix.mount:
+    path: "{{ backup_remote_dir }}"
+    src: "UUID={{ backup_storage_uuid }}"
+    fstype: ext4
+    opts: "defaults,nofail,x-systemd.device-timeout=10s"
+    state: mounted
+  when:
+    - backup_storage_uuid is defined
+    - backup_storage_uuid | length > 0
+    

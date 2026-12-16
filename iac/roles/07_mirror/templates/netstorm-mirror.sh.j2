@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Managed by Ansible (NetStorm IaC)
+set -euo pipefail
+
+exec 9>/var/lock/netstorm-mirror.lock
+if ! flock -n 9; then
+    echo "[!] Another netstorm-mirror run is already in progress, exiting."
+    exit 0
+fi
+
+REMOTE="{{ mirror_remote_user }}@{{ mirror_remote_host }}"
+REMOTE_DIR="{{ mirror_remote_dir }}"
+RESULTS_DIR="{{ mirror_results_dir }}"
+SSH_OPTS="-i {{ mirror_ssh_key }} -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"
+
+if [ ! -d "${RESULTS_DIR}" ]; then
+    echo "[ERROR] Results directory ${RESULTS_DIR} does not exist" >&2
+    exit 1
+fi
+
+echo "[*] Checking SSH connectivity and free space on ${REMOTE}:${REMOTE_DIR}..."
+MIN_FREE_GB={{ mirror_min_free_gb | default(20) }}
+AVAIL_GB=$(ssh ${SSH_OPTS} "${REMOTE}" "df -BG '${REMOTE_DIR}' | awk 'NR==2 {gsub(/G/, \"\", \$4); print \$4}'")
+if [ -z "${AVAIL_GB}" ] || [ "${AVAIL_GB}" -lt "${MIN_FREE_GB}" ]; then
+    echo "[ERROR] Insufficient free space on ${REMOTE}:${REMOTE_DIR} (${AVAIL_GB:-unknown}G < ${MIN_FREE_GB}G)" >&2
+    exit 1
+fi
+
+RSYNC_OPTS=(
+    -rlt
+    --compress
+    --compress-choice={{ mirror_rsync_compress_choice }}
+    --compress-level={{ mirror_rsync_compress_level }}
+    --no-perms --no-owner --no-group
+    --chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r
+)
+{% if mirror_rsync_delete | bool %}
+RSYNC_OPTS+=(--delete)
+{% endif %}
+
+echo "[*] Syncing ${RESULTS_DIR}/ -> ${REMOTE}:${REMOTE_DIR}/..."
+rsync "${RSYNC_OPTS[@]}" -e "ssh ${SSH_OPTS}" \
+    "${RESULTS_DIR}/" "${REMOTE}:${REMOTE_DIR}/"
+
+echo "[OK] NetStorm mirror sync finished at $(date -Is)"

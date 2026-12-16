@@ -1,0 +1,40 @@
+---
+- name: Deploy RAID1 /etc/fstab with safe ESP mount options
+  ansible.builtin.template:
+    src: fstab.raid1.j2
+    dest: /etc/fstab
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  register: fstab_updated
+
+- name: Validate /etc/fstab syntax with findmnt
+  ansible.builtin.command: findmnt --verify --tab-file /etc/fstab
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Deploy secondary ESP sync script
+  ansible.builtin.template:
+    src: netstorm-sync-efi.sh.j2
+    dest: /usr/local/sbin/netstorm-sync-efi.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Sync secondary ESP partition (nvme1n1p1)
+  ansible.builtin.command: /usr/local/sbin/netstorm-sync-efi.sh
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Check mdadm.conf presence in current initramfs
+  ansible.builtin.shell: "lsinitramfs /boot/initrd.img-$(uname -r) | grep -q 'mdadm\\.conf'"
+  register: initrd_mdadm_check
+  failed_when: false
+  changed_when: false
+
+- name: Rebuild initramfs if mdadm.conf is missing
+  ansible.builtin.command: update-initramfs -u
+  when:
+    - initrd_mdadm_check.rc != 0
+    - not ansible_check_mode

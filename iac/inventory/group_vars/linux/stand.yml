@@ -17,6 +17,17 @@ nics:
   card2_n1: { pci_p0: "0000:ca:00.0", pci_p1: "0000:ca:00.1", if_p0: "ens25f0np0", if_p1: "ens25f1np1", numa: 1 }
   card3_n1: { pci_p0: "0000:e3:00.0", pci_p1: "0000:e3:00.1", if_p0: "ens29f0np0", if_p1: "ens29f1np1", numa: 1 }
 
+# Физическая карта портов ConnectX-5 (ifalias и принудительные L1/FEC для SW-IEP)
+nic_ports:
+  - { chassis: "b1", iface: "ens1f0np0",  pci: "0000:17:00.0", netns: "root",           switch_port: "SW-IEP:hu1/0/21", autoneg: "off", speed: 100000, fec: "rs" }
+  - { chassis: "b2", iface: "ens1f1np1",  pci: "0000:17:00.1", netns: "root",           switch_port: "SW-IEP:hu1/0/24", autoneg: "off", speed: 100000, fec: "off" }
+  - { chassis: "c1", iface: "ens5f0np0",  pci: "0000:31:00.0", netns: "root",           switch_port: "SW-IEP:hu1/0/25" }
+  - { chassis: "c2", iface: "ens5f1np1",  pci: "0000:31:00.1", netns: "root",           switch_port: "SW-IEP:hu1/0/26" }
+  - { chassis: "a1", iface: "ens25f0np0", pci: "0000:ca:00.0", netns: "root",           switch_port: "SW-IEP:hu1/0/23", autoneg: "off", speed: 100000, fec: "rs" }
+  - { chassis: "a2", iface: "ens25f1np1", pci: "0000:ca:00.1", netns: "root",           switch_port: "SW-IEP:hu1/0/22", autoneg: "off", speed: 100000, fec: "rs" }
+  - { chassis: "d1", iface: "ens29f0np0", pci: "0000:e3:00.0", netns: "webserver",      switch_port: "SW-IEP:hu1/0/3" }
+  - { chassis: "d2", iface: "ens29f1np1", pci: "0000:e3:00.1", netns: "vlan500-jmeter", switch_port: "SW-IEP:hu1/0/4" }
+
 # Настройки L7-неймспейсов на card3_n1 (0000:e3:00)
 l7_namespaces:
   webserver:

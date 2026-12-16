@@ -1,0 +1,22 @@
+---
+- name: Ensure mirror mountpoint directory exists
+  ansible.builtin.file:
+    path: "{{ mirror_remote_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Mount dedicated mirror volume by UUID if defined
+  ansible.posix.mount:
+    path: "{{ mirror_remote_dir }}"
+    src: "UUID={{ mirror_storage_uuid }}"
+    fstype: "{{ mirror_fs_type }}"
+    opts: "{{ mirror_fs_opts }}"
+    dump: "0"
+    passno: "0"
+    state: mounted
+  when:
+    - mirror_storage_uuid is defined
+    - mirror_storage_uuid | length > 0
+    

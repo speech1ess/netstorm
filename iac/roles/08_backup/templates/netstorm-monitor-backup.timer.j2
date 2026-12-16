@@ -1,0 +1,11 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=Daily NetStorm Monitoring Node Backup Timer
+
+[Timer]
+OnCalendar={{ monitor_backup_oncalendar }}
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

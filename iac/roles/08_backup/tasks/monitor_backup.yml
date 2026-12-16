@@ -1,0 +1,42 @@
+---
+- name: Ensure zstd is installed on monitoring node for local backups
+  ansible.builtin.apt:
+    name: zstd
+    state: present
+    update_cache: false
+
+- name: Ensure root-only monitor backup directory exists
+  ansible.builtin.file:
+    path: "{{ monitor_backup_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Deploy /usr/local/bin/netstorm-monitor-backup.sh
+  ansible.builtin.template:
+    src: netstorm-monitor-backup.sh.j2
+    dest: /usr/local/bin/netstorm-monitor-backup.sh
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Deploy netstorm-monitor-backup systemd units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - netstorm-monitor-backup.service
+    - netstorm-monitor-backup.timer
+  notify: reload systemd backup
+
+- name: Manage netstorm-monitor-backup.timer state
+  ansible.builtin.systemd:
+    name: netstorm-monitor-backup.timer
+    enabled: "{{ monitor_backup_timer_enabled | bool }}"
+    state: "{{ 'started' if (monitor_backup_timer_enabled | bool) else 'stopped' }}"
+    daemon_reload: true
+  when: not ansible_check_mode

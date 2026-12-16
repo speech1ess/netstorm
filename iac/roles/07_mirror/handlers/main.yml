@@ -1,0 +1,14 @@
+---
+- name: reload systemd mirror
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: reload nginx mirror
+  ansible.builtin.command: nginx -t
+  changed_when: false
+  notify: restart or reload nginx after test
+
+- name: restart or reload nginx after test
+  ansible.builtin.systemd:
+    name: nginx
+    state: reloaded

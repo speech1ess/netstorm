@@ -1,0 +1,16 @@
+---
+grafana_deb_artifact: "grafana_13.0.1_amd64.deb"
+grafana_vm_plugin_archive: "victoriametrics-metrics-datasource-v0.19.4.tar.gz"
+grafana_zabbix_plugin_archive: "alexanderzobnin-zabbix-app-6.3.2.linux-amd64.zip"
+
+grafana_vm_datasource_uid: "P4169E866C3094E38"
+grafana_vm_url: "http://{{ hostvars['netstorm-lss'].ansible_host | default('10.207.129.23') }}:8428"
+grafana_provision_dashboards: false
+
+monitoring_zabbix_services:
+  - postgresql@15-main
+  - zabbix-server
+  - zabbix-agent
+  - nginx
+  - php8.2-fpm
+  - snmpd

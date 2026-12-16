@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+EFI2_UUID="991C-E270"
+MNT="/mnt/efi2-sync"
+
+DEV="$(blkid -U "$EFI2_UUID" 2>/dev/null || true)"
+if [ -z "$DEV" ]; then
+  echo "WARN: secondary ESP ($EFI2_UUID) not found, skipping sync" >&2
+  exit 0
+fi
+
+mkdir -p "$MNT"
+trap 'umount "$MNT" 2>/dev/null || true; rmdir "$MNT" 2>/dev/null || true' EXIT
+mount -o umask=0077 "$DEV" "$MNT"
+rsync -a --delete /boot/efi/EFI/ "$MNT/EFI/"
+sync

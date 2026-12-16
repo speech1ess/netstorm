@@ -19,7 +19,3 @@
     state: restarted
   when: mon_l7_enabled | bool
 
-- name: restart grafana-server
-  systemd:
-    name: grafana-server.service
-    state: restarted
