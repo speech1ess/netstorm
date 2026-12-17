@@ -1,22 +1,44 @@
 ---
 - name: Validate requested stand_mode
-  assert:
+  ansible.builtin.assert:
     that:
       - stand_mode in stand_profiles
     fail_msg: "Unknown stand_mode '{{ stand_mode }}'. Valid: {{ stand_profiles.keys() | list }}"
 
 - name: Load active stand profile
-  set_fact:
+  ansible.builtin.set_fact:
     profile: "{{ stand_profiles[stand_mode] }}"
 
 - name: Render /etc/nginx-interface.conf
-  template:
+  ansible.builtin.template:
     src: nginx-interface.conf.j2
     dest: /etc/nginx-interface.conf
     mode: "0644"
 
-- name: Detach L7 physical ports for pure TRex mode (4p_pure)
-  systemd:
+- name: Deploy L7 namespace helper script (/opt/pmi/bin/init_jmeter_ns.sh)
+  ansible.builtin.template:
+    src: init_jmeter_ns.sh.j2
+    dest: /opt/pmi/bin/init_jmeter_ns.sh
+    mode: "0755"
+
+- name: Render webserver namespace and Nginx systemd units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - netns@.service
+    - attach-interface@webserver.service
+    - nginx.service
+  register: webserver_units_changed
+
+- name: Reload systemd daemon after webserver unit updates
+  ansible.builtin.systemd:
+    daemon_reload: yes
+  when: webserver_units_changed is changed
+
+- name: Detach L7 physical ports for pure TRex mode (trex400)
+  ansible.builtin.systemd:
     name: "{{ item }}"
     state: stopped
     enabled: no
@@ -27,19 +49,42 @@
     - attach-interface@webserver.service
   when: not profile.l7_enabled
 
-- name: Ensure webserver namespace and report/metrics exporters stay active
-  systemd:
+- name: Ensure webserver namespace, Nginx reports and metrics exporters stay active
+  ansible.builtin.systemd:
     name: "{{ item }}"
     state: started
     enabled: yes
   loop:
     - netns@webserver.service
+    - nginx.service
     - nginx-expose.service
     - nginx-prometheus-exporter.service
     - node_exporter-victim.service
 
+- name: Check if L7 NICs are currently in root netns
+  ansible.builtin.stat:
+    path: "/sys/class/net/{{ item }}"
+  loop:
+    - "{{ l7_namespaces.webserver.iface }}"
+    - "{{ l7_namespaces.jmeter.iface }}"
+  register: l7_nics_in_root
+  when: profile.l7_enabled
+
+- name: Stop TRex before moving d1/d2 back to L7 namespaces
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+  loop:
+    - trex-2-astf.service
+    - trex-2.service
+  failed_when: false
+  when:
+    - profile.l7_enabled
+    - (l7_nics_in_root.results | default([]) | selectattr('stat', 'defined') | selectattr('stat.exists', 'equalto', true) | list | length) > 0
+  notify: reload trex stack
+
 - name: Ensure L7 interfaces and JMeter services are active when l7_enabled
-  systemd:
+  ansible.builtin.systemd:
     name: "{{ item }}"
     state: started
     enabled: yes
@@ -50,22 +95,49 @@
     - attacker-expose.service
   when: profile.l7_enabled
 
+- name: Ensure active TRex physical interfaces have no Linux IPv4 addresses
+  ansible.builtin.shell: |
+    set -euo pipefail
+    changed=0
+    for pci in {{ ((profile.pairs | map(attribute='if0') | list) + (profile.pairs | map(attribute='if1') | list)) | join(' ') }}; do
+      for netdir in /sys/bus/pci/devices/"$pci"/net/*; do
+        [ -d "$netdir" ] || continue
+        iface=$(basename "$netdir")
+        if ip -4 -o addr show dev "$iface" | grep -q .; then
+          ip -4 addr flush dev "$iface"
+          changed=1
+        fi
+      done
+    done
+    [ "$changed" -eq 1 ] && echo "__FLUSHED__" || true
+  args:
+    executable: /bin/bash
+  register: trex_ip_flush
+  changed_when: "'__FLUSHED__' in (trex_ip_flush.stdout | default(''))"
+
+- name: Deploy NUMA hugepages allocator script
+  ansible.builtin.template:
+    src: netstorm-hugepages.sh.j2
+    dest: /usr/local/bin/netstorm-hugepages.sh
+    mode: "0755"
+  notify: reload trex stack
+
 - name: Render hugepages-allocate.service
-  template:
+  ansible.builtin.template:
     src: hugepages-allocate.service.j2
     dest: /etc/systemd/system/hugepages-allocate.service
     mode: "0644"
   notify: reload trex stack
 
 - name: Render TRex config ({{ trex_cfg_path }})
-  template:
+  ansible.builtin.template:
     src: trex_cfg.yaml.j2
     dest: "{{ trex_cfg_path }}"
     mode: "0644"
   notify: reload trex stack
 
 - name: Render TRex systemd units (ASTF & STL)
-  template:
+  ansible.builtin.template:
     src: "{{ item }}.j2"
     dest: "/etc/systemd/system/{{ item }}"
     mode: "0644"
@@ -73,3 +145,9 @@
     - trex-2-astf.service
     - trex-2.service
   notify: reload trex stack
+
+- name: Record active stand_mode marker
+  ansible.builtin.copy:
+    dest: /etc/netstorm-mode
+    content: "{{ stand_mode }}\n"
+    mode: "0644"

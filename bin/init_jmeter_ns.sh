@@ -1,6 +1,5 @@
 #!/bin/bash
-#/opt/pmi/bin/init_jmeter_ns.sh
-
+# Managed by Ansible (NetStorm IaC)
 NS_NAME="vlan500-jmeter"
 IFACE="ens29f1np1"
 
@@ -20,13 +19,14 @@ case "$1" in
 
         echo "Запускаем provision_ips.sh для генерации пула..."
         /opt/pmi/bin/provision_ips.sh
-        
+
         echo "JMeter Network Namespace ГОТОВ."
         ;;
     stop)
         echo "Возвращаем интерфейс $IFACE обратно на хост..."
         ip netns exec "$NS_NAME" ip link set "$IFACE" netns 1 2>/dev/null || true
-        
+        ip link set "$IFACE" up 2>/dev/null || true
+
         echo "Удаляем namespace $NS_NAME..."
         ip netns del "$NS_NAME" 2>/dev/null || true
         ;;

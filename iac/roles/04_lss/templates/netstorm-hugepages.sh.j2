@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Managed by Ansible (NetStorm IaC)
+set -euo pipefail
+
+NODE0_TARGET="${1:?node0 1G hugepages target required}"
+NODE1_TARGET="${2:?node1 1G hugepages target required}"
+
+if pgrep -x _t-rex-64 >/dev/null 2>&1; then
+    echo "[ERROR] _t-rex-64 is still running; refusing to touch hugepages" >&2
+    exit 1
+fi
+
+# Remove stale hugetlbfs mappings left after crash/stop so kernel can free pages
+rm -f /dev/hugepages/trex*map_*
+
+echo 0 > /sys/kernel/mm/hugepages/hugepages-2048kB/nr_hugepages 2>/dev/null || true
+
+alloc_node() {
+    local node="$1"
+    local target="$2"
+    local path="/sys/devices/system/node/node${node}/hugepages/hugepages-1048576kB/nr_hugepages"
+    local cur actual
+
+    cur=$(cat "$path")
+    if [ "$cur" -lt "$target" ]; then
+        sync
+        echo 3 > /proc/sys/vm/drop_caches
+        echo 1 > /proc/sys/vm/compact_memory
+    fi
+
+    echo "$target" > "$path"
+    actual=$(cat "$path")
+
+    if [ "$actual" -lt "$target" ]; then
+        sync
+        echo 3 > /proc/sys/vm/drop_caches
+        echo 1 > /proc/sys/vm/compact_memory
+        sleep 1
+        echo "$target" > "$path"
+        actual=$(cat "$path")
+    fi
+
+    if [ "$actual" -ne "$target" ]; then
+        echo "[ERROR] node${node}: requested ${target} x 1G hugepages, got ${actual}" >&2
+        exit 1
+    fi
+    echo "[OK] node${node}: ${actual}/${target} x 1G hugepages"
+}
+
+alloc_node 0 "$NODE0_TARGET"
+alloc_node 1 "$NODE1_TARGET"

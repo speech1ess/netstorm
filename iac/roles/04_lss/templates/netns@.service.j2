@@ -1,0 +1,16 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=Named network namespace %i
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+PrivateNetwork=yes
+ExecStart=/sbin/ip netns add %i
+ExecStart=/bin/umount /var/run/netns/%i
+ExecStart=/bin/mount --bind /proc/self/ns/net /var/run/netns/%i
+ExecStart=/sbin/sysctl -w net.ipv4.ip_nonlocal_bind=1
+ExecStop=/sbin/ip netns delete %i
+
+[Install]
+WantedBy=multi-user.target

@@ -35,6 +35,19 @@
     enabled: yes
   listen: reload trex stack
 
+- name: Wait for TRex ZMQ RPC port 4503
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 4503
+    delay: 2
+    timeout: 180
+  listen: reload trex stack
+
+- name: Verify TRex ASTF service stayed active
+  ansible.builtin.command: systemctl is-active trex-2-astf.service
+  changed_when: false
+  listen: reload trex stack
+
 - name: reload systemd netstorm
   ansible.builtin.systemd:
     daemon_reload: yes

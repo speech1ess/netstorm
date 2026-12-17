@@ -1,0 +1,19 @@
+# Managed by Ansible (NetStorm IaC)
+[Unit]
+Description=Attach {{ l7_namespaces.webserver.iface }} to Named network namespace %i
+Requires=netns@%i.service
+After=netns@%i.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/nginx-interface.conf
+ExecStart=/usr/sbin/ip link set dev $INTERFACE netns %i
+ExecStart=/usr/sbin/ip netns exec %i ip link set dev $INTERFACE up
+ExecStart=/usr/sbin/ip netns exec %i ip address replace $ADDRESS broadcast $BROADCAST dev $INTERFACE
+ExecStart=/usr/sbin/ip netns exec %i ip route replace default via $GATEWAY dev $INTERFACE
+ExecStop=/usr/sbin/ip netns exec %i ip link set dev $INTERFACE netns 1
+ExecStop=/usr/sbin/ip link set dev $INTERFACE up
+
+[Install]
+WantedBy=multi-user.target

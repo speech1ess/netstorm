@@ -206,7 +206,7 @@ def _build_mock_state() -> dict:
         "meta": {
             "generated_at": "MOCK (сборщик ещё не подключён)",
             "collector_host": "netstorm-lss",
-            "active_stand_mode": "1p_current",
+            "active_stand_mode": "trex100_jm",
             "duration_sec": 0.0,
             "sources": {
                 "sw-iep": {"status": "mock", "mgmt_ip": "10.207.128.21", "vendor": "Eltex"},
