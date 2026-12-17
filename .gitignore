@@ -69,3 +69,4 @@ data/
 
 .runtime_timer.json
 results/index.html
+iac/configs/switches/*.orig

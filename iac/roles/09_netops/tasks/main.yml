@@ -1,0 +1,82 @@
+---
+- name: Require dut_profile parameter
+  ansible.builtin.assert:
+    that:
+      - dut_profile | length > 0
+    fail_msg: "Specify -e dut_profile=calibration|kx1000|pt3040"
+
+- name: Load SW-IEP base and DUT profile
+  ansible.builtin.include_vars:
+    file: "{{ item }}"
+  loop:
+    - "{{ role_path }}/vars/base.yml"
+    - "{{ role_path }}/vars/duts/{{ dut_profile }}.yml"
+
+- name: Block applying draft DUT profile
+  ansible.builtin.assert:
+    that:
+      - not (dut_spec.draft | default(false))
+    fail_msg: "Profile '{{ dut_profile }}' is still marked draft: true"
+
+- name: Fetch live running-config from SW-IEP
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      fifo=$(mktemp -u /tmp/eltex_netops.XXXXXX)
+      mkfifo "$fifo"
+      exec 3<>"$fifo"
+      rm -f "$fifo"
+      raw=$(timeout 45 sshpass -f "{{ eltex_pass_file }}" ssh -o StrictHostKeyChecking=accept-new "{{ ansible_user }}@{{ ansible_host }}" "show running-config" <&3)
+      rc=$?
+      exec 3>&-
+      [ "$rc" -eq 124 ] && exit 124
+      printf '%s\n' "$raw" | tr -d '\r'
+  register: sw_running_raw
+  changed_when: false
+  check_mode: false
+
+- name: Validate fetched running-config
+  ansible.builtin.assert:
+    that:
+      - sw_running_raw.stdout | length > 200
+      - sw_running_raw.stdout is regex('(?m)^end$')
+    fail_msg: "Incomplete running-config fetched from {{ inventory_hostname }}"
+
+- name: Stage running-config and target spec in /tmp
+  no_log: true
+  ansible.builtin.copy:
+    dest: "{{ item.dest }}"
+    content: "{{ item.content }}"
+    mode: "0600"
+  loop:
+    - { dest: "/tmp/netops_sw_iep_running.cfg", content: "{{ sw_running_raw.stdout }}\n" }
+    - { dest: "/tmp/netops_sw_iep_spec.json", content: "{{ {'base': sw_iep_base, 'dut': dut_spec} | to_nice_json }}\n" }
+  changed_when: false
+  check_mode: false
+
+- name: Compute or apply Eltex CLI plan ({{ dut_profile }})
+  ansible.builtin.command: >
+    python3 {{ role_path }}/files/eltex_netops.py
+    --running /tmp/netops_sw_iep_running.cfg
+    --spec /tmp/netops_sw_iep_spec.json
+    --host {{ ansible_host }}
+    --user {{ ansible_user }}
+    --pass-file {{ eltex_pass_file }}
+    {{ '' if ansible_check_mode else '--apply' }}
+    {{ '' if netops_save_config else '--no-save' }}
+  register: netops_res
+  changed_when: netops_res.rc == 0 and ((netops_res.stdout | from_json).changed | default(false))
+  check_mode: false
+
+- name: Show planned / applied CLI commands
+  ansible.builtin.debug:
+    msg: "{{ (netops_res.stdout | from_json).commands }}"
+
+- name: Refresh NetOps collector cache after switch change
+  ansible.builtin.systemd:
+    name: netstorm-netops-collect.service
+    state: started
+  become: true
+  when:
+    - not ansible_check_mode
+    - (netops_res.stdout | from_json).changed | default(false)

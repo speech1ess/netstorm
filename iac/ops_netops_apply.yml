@@ -1,0 +1,9 @@
+---
+- name: Apply NetOps profile to SW-IEP (Eltex MES5500-32)
+  hosts: sw-iep
+  connection: local
+  gather_facts: false
+  become: false
+
+  roles:
+    - 09_netops

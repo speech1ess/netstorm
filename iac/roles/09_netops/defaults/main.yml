@@ -1,0 +1,4 @@
+---
+# Обязательно передавать через -e dut_profile=<calibration|kx1000|pt3040>
+dut_profile: ""
+netops_save_config: true

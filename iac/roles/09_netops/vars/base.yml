@@ -1,0 +1,54 @@
+---
+sw_iep_base:
+  # Порты генератора (LSS) — неизменны во всех профилях
+  generator_ports:
+    HundredGigabitEthernet1/0/3:
+      description: "lss-d1-nginx"
+      access_vlan: 400
+    HundredGigabitEthernet1/0/4:
+      description: "lss-d2-jmeter"
+      access_vlan: 500
+    HundredGigabitEthernet1/0/21:
+      description: "lss-b1-trex-server"
+      access_vlan: 447
+      fec: "cl91"
+    HundredGigabitEthernet1/0/22:
+      description: "lss-a2-trex-client"
+      access_vlan: 500
+      fec: "cl91"
+    HundredGigabitEthernet1/0/23:
+      description: "lss-a1-trex-server"
+      access_vlan: 447
+      fec: "cl91"
+    HundredGigabitEthernet1/0/24:
+      description: "lss-b2-trex-client"
+      access_vlan: 500
+    HundredGigabitEthernet1/0/25:
+      description: "lss-c1-trex-server"
+      access_vlan: 447
+    HundredGigabitEthernet1/0/26:
+      description: "lss-c2-trex-client"
+      access_vlan: 500
+
+  # Управляемые DUT Port-Channel (аплинки Po29/Po31 здесь НЕ перечислены и не трогаются)
+  managed_dut_port_channels: [5, 7, 9, 11]
+
+  # SVI-параметры vlan 500 (единственный SVI, переезжающий между VRF в calibration)
+  vlan500_ip: "10.0.50.2"
+  vlan500_mask: "255.255.255.248"
+
+  # Базовые маршруты в сторону клиентских портов генератора (ставятся в VRF, где живёт vlan 500)
+  client_side_routes:
+    - "10.17.0.0 /16 10.0.50.4"
+    - "172.17.0.0 /16 10.0.50.4"
+    - "15.0.0.0 /10 10.0.50.3"
+    - "15.64.0.0 /10 10.0.50.5"
+    - "15.128.0.0 /10 10.0.50.6"
+    - "15.192.0.0 /10 10.0.50.4"
+
+  # Базовые маршруты в сторону серверных портов генератора (всегда в VRF-INT-IEP)
+  server_side_routes:
+    - "47.0.0.0 /10 10.0.70.2"
+    - "47.64.0.0 /10 10.0.70.3"
+    - "47.128.0.0 /10 10.0.70.4"
+    - "47.192.0.0 /10 10.0.40.1"

@@ -1,0 +1,9 @@
+---
+dut_spec:
+  name: "calibration"
+  description: "Сквозной L3-байпас на SW-IEP (vlan 500/447/400 в VRF-INT-IEP, DUT изолированы)"
+  mode: "bypass"
+  vlan500_vrf: "VRF-INT-IEP"
+  active_port_channels: []
+  ext_dut_routes: []
+  int_dut_routes: []

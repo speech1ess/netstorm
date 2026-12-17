@@ -1,0 +1,10 @@
+---
+dut_spec:
+  name: "pt3040"
+  description: "PT NGFW 3040 (заготовка — заполнить порты/адреса после п. 7)"
+  draft: true
+  mode: "dut"
+  vlan500_vrf: "VRF-EXT-IEP"
+  active_port_channels: []
+  ext_dut_routes: []
+  int_dut_routes: []
