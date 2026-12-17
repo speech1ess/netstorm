@@ -144,7 +144,7 @@ nodes:
       attack_ips: "attack_ips.csv"
       base_uris: "uris.csv"
 
-  # --- МОНИТОРИНГ (Observability) ---
+  # --- ТЕЛЕМЕТРИЯ (Observability) ---
   monitor:
     label: "Monitoring"    
     net:
@@ -162,11 +162,7 @@ nodes:
       nginx_http_status_exp:
         port: 8080
         protocol: "http"
-        path: "/nginx_status"
-      grafana:
-        port: 3000
-        protocol: "http"
-        path: "/login"      
+        path: "/nginx_status"    
       victoria_ui:
         port: 8428
         protocol: "http"
@@ -176,12 +172,6 @@ nodes:
         protocol: "http"
         path: "/api/v1/import/prometheus"
     proc:
-      grafana:
-        label: "Grafana"
-        bin: "/usr/sbin/grafana-server"
-        config: "/etc/grafana/grafana.ini"
-        cwd: "/usr/share/grafana"
-        service_name: "grafana-server"  # Имя systemd сервиса        
       victoria:
         label: "VictoriaMetrics"
         bin: "/opt/victoria-metrics-prod"
@@ -191,7 +181,17 @@ nodes:
         label: "Host Metrics Exporter"
         bin: "/usr/local/bin/node_exporter"
         service_name: "node_exporter"
-
+  # МОНИТОРИНГ
+  grafana_server:
+    label: "Unified Grafana (netstorm-monitor)"
+    net:
+      ip: "10.207.87.13"
+      netns: null
+    services:
+      grafana:
+        port: 3000
+        protocol: "http"
+        path: "/login"
 # ==============================================================================
 # 3. ОБЩИЕ ПУТИ (System Paths)
 # ==============================================================================
