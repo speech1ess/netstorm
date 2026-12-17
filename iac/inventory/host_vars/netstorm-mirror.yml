@@ -1,4 +1,4 @@
 ---
-mirror_storage_uuid: "" # заполнить завтра после mkfs.btrfs
+mirror_storage_uuid: "d83fa523-9e86-45a4-bdd7-d0ffd8f01b2a"
 mirror_fs_type: "btrfs"
 mirror_fs_opts: "defaults,noatime,compress-force=zstd:3,space_cache=v2,nofail,x-systemd.device-timeout=10s"

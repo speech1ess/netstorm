@@ -3,3 +3,4 @@ local_admin_user: "trex-1"
 extra_apt_packages:
   - sshpass
   - mdadm
+mirror_timer_enabled: true

@@ -5,7 +5,7 @@
       - nginx
       - rsync
       - btrfs-progs
-      - compsize
+      - btrfs-compsize
     state: present
     update_cache: false
 

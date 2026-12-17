@@ -1,10 +1,84 @@
 ---
 - name: Bootstrap service user, SSH key and sudoers for Ansible
   hosts: linux
-  gather_facts: yes
-  become: yes
+  gather_facts: false
+  become: true
+
+  vars_files:
+    - roles/01_system_base/defaults/main.yml
 
   tasks:
+    - name: Unlock egress, configure OS-matched APT repos, and install python3 + sudo (raw)
+      ansible.builtin.raw: |
+        set -e
+        export PATH="$PATH:/usr/sbin:/sbin"
+        changed=0
+
+        {% if egress_keepalive_target | default('') | length > 0 %}
+        ping -c 3 -W 2 {{ egress_keepalive_target }} >/dev/null 2>&1 || true
+        sleep 1
+        {% endif %}
+
+        if ! grep -qE '^[[:space:]]*nameserver[[:space:]]+' /etc/resolv.conf 2>/dev/null; then
+          printf 'nameserver 77.88.8.8\nnameserver 8.8.8.8\n' >> /etc/resolv.conf
+          changed=1
+        fi
+
+        . /etc/os-release
+        case "${ID:-}" in
+          debian) os_name="Debian" ;;
+          *) os_name="${ID:-Unknown}" ;;
+        esac
+        os_major="${VERSION_ID%%.*}"
+        os_key="${os_name}_${os_major}"
+
+        for f in /etc/apt/sources.list.d/*.list; do
+          [ -f "$f" ] || continue
+          if grep -qE '^[[:space:]]*deb(-src)?[[:space:]]+cdrom:' "$f"; then
+            sed -i -E 's|^([[:space:]]*deb(-src)?[[:space:]]+cdrom:)|# \1|' "$f"
+            changed=1
+          fi
+        done
+
+        case "$os_key" in
+        {% for k, repos in apt_sources_by_os.items() %}
+          "{{ k }}")
+            desired=$(printf '%s\n' "# Managed by Ansible (NetStorm IaC) - {{ k }}"{% for r in repos %} "{{ r }}"{% endfor %})
+            ;;
+        {% endfor %}
+          *)
+            echo "ERROR: Unsupported OS '$os_key' (not in apt_sources_by_os)" >&2
+            exit 1
+            ;;
+        esac
+
+        current=""
+        [ -f /etc/apt/sources.list ] && current=$(cat /etc/apt/sources.list)
+        if [ "$current" != "$desired" ]; then
+          printf '%s\n' "$desired" > /etc/apt/sources.list
+          changed=1
+        fi
+
+        if ! command -v python3 >/dev/null 2>&1 || ! command -v sudo >/dev/null 2>&1 || ! dpkg -s python3-apt >/dev/null 2>&1; then
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq python3 sudo python3-apt
+          changed=1
+        fi
+
+        [ "$changed" -eq 1 ] && echo "__BOOTSTRAPPED__" || true
+      register: raw_bootstrap
+      changed_when: "'__BOOTSTRAPPED__' in (raw_bootstrap.stdout | default(''))"
+
+    - name: Gather facts after Python bootstrap
+      ansible.builtin.setup:
+
+    - name: Verify detected OS matches apt_sources_by_os
+      ansible.builtin.assert:
+        that:
+          - "(ansible_facts['distribution'] ~ '_' ~ ansible_facts['distribution_major_version']) in apt_sources_by_os"
+        fail_msg: "OS {{ ansible_facts['distribution'] }}_{{ ansible_facts['distribution_major_version'] }} is not defined in apt_sources_by_os"
+
     - name: Ensure ansible group exists
       ansible.builtin.group:
         name: ansible
@@ -15,9 +89,9 @@
         name: ansible
         group: ansible
         groups: ""
-        append: no
+        append: false
         shell: /bin/bash
-        create_home: yes
+        create_home: true
         state: present
 
     - name: Verify ansible_pub_key is defined
@@ -60,7 +134,7 @@
       ansible.builtin.user:
         name: "{{ local_admin_user }}"
         groups: sudo
-        append: yes
+        append: true
       when: local_admin_user is defined and (local_admin_user | length > 0)
 
     - name: Allow local admin user to switch to ansible without password

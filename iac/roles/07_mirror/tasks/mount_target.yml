@@ -3,9 +3,6 @@
   ansible.builtin.file:
     path: "{{ mirror_remote_dir }}"
     state: directory
-    owner: root
-    group: root
-    mode: "0755"
 
 - name: Mount dedicated mirror volume by UUID if defined
   ansible.posix.mount:

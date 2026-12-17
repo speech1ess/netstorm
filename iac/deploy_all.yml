@@ -20,6 +20,8 @@
       tags: [lss]
     - role: 05_telemetry
       tags: [telemetry]
+    - role: 07_mirror
+      tags: [mirror]
     - role: 08_backup
       tags: [backup]
 
@@ -41,3 +43,14 @@
         name: 08_backup
         tasks_from: target.yml
       tags: [backup]
+
+- name: NetStorm Results Mirror Showcase
+  hosts: mirror
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Configure mirror target storage, user and Nginx showcase
+      ansible.builtin.import_role:
+        name: 07_mirror
+        tasks_from: target.yml
+      tags: [mirror]
