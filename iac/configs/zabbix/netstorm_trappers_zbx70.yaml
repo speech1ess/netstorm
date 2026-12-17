@@ -1,0 +1,110 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: a1b2c3d4e5f640018000000000000001
+      name: Templates/NetStorm
+  templates:
+    - uuid: a1b2c3d4e5f640028000000000000001
+      template: 'NetStorm LSS Trappers'
+      name: 'NetStorm LSS Trappers'
+      description: 'Trapper-элементы и триггеры генератора NetStorm (бэкап, зеркало, режим калибровки SW-IEP)'
+      groups:
+        - name: Templates/NetStorm
+      items:
+        - uuid: a1b2c3d4e5f640038000000000000001
+          name: 'NetStorm: статус бэкапа генератора'
+          type: TRAP
+          key: netstorm.backup.status
+          value_type: UNSIGNED
+          valuemap:
+            name: 'NetStorm Job Status'
+          triggers:
+            - uuid: a1b2c3d4e5f640048000000000000001
+              expression: 'last(/NetStorm LSS Trappers/netstorm.backup.status)=0'
+              name: 'NetStorm: сбой бэкапа генератора'
+              priority: HIGH
+            - uuid: a1b2c3d4e5f640048000000000000002
+              expression: 'nodata(/NetStorm LSS Trappers/netstorm.backup.status,8d)=1'
+              name: 'NetStorm: нет бэкапа генератора более 8 дней'
+              priority: AVERAGE
+
+        - uuid: a1b2c3d4e5f640038000000000000002
+          name: 'NetStorm: статус синхронизации зеркала'
+          type: TRAP
+          key: netstorm.mirror.status
+          value_type: UNSIGNED
+          valuemap:
+            name: 'NetStorm Job Status'
+          triggers:
+            - uuid: a1b2c3d4e5f640048000000000000003
+              expression: 'last(/NetStorm LSS Trappers/netstorm.mirror.status)=0'
+              name: 'NetStorm: сбой синхронизации зеркала'
+              priority: WARNING
+            - uuid: a1b2c3d4e5f640048000000000000004
+              expression: 'nodata(/NetStorm LSS Trappers/netstorm.mirror.status,3h)=1'
+              name: 'NetStorm: зеркало не обновлялось более 3 часов'
+              priority: AVERAGE
+
+        - uuid: a1b2c3d4e5f640038000000000000003
+          name: 'NetStorm: режим калибровки SW-IEP'
+          type: TRAP
+          key: netstorm.calibration.status
+          value_type: UNSIGNED
+          valuemap:
+            name: 'NetStorm Stand Mode'
+          triggers:
+            - uuid: a1b2c3d4e5f640048000000000000005
+              expression: 'last(/NetStorm LSS Trappers/netstorm.calibration.status)=1'
+              name: 'NetStorm: стенд в режиме CALIBRATION (байпас)'
+              priority: INFO
+            - uuid: a1b2c3d4e5f640048000000000000006
+              expression: 'nodata(/NetStorm LSS Trappers/netstorm.calibration.status,1h)=1'
+              name: 'NetStorm: нет данных о режиме стенда более 1 часа'
+              priority: AVERAGE
+      valuemaps:
+        - uuid: a1b2c3d4e5f640058000000000000001
+          name: 'NetStorm Job Status'
+          mappings:
+            - value: '0'
+              newvalue: Failed
+            - value: '1'
+              newvalue: OK
+        - uuid: a1b2c3d4e5f640058000000000000002
+          name: 'NetStorm Stand Mode'
+          mappings:
+            - value: '0'
+              newvalue: DUT
+            - value: '1'
+              newvalue: CALIBRATION
+
+    - uuid: a1b2c3d4e5f640028000000000000002
+      template: 'NetStorm Monitor Trappers'
+      name: 'NetStorm Monitor Trappers'
+      description: 'Trapper-элементы и триггеры узла мониторинга (дампы БД Zabbix/Grafana)'
+      groups:
+        - name: Templates/NetStorm
+      items:
+        - uuid: a1b2c3d4e5f640038000000000000004
+          name: 'NetStorm: статус дампа БД на monitor'
+          type: TRAP
+          key: netstorm.monitor.backup.status
+          value_type: UNSIGNED
+          valuemap:
+            name: 'NetStorm Job Status'
+          triggers:
+            - uuid: a1b2c3d4e5f640048000000000000007
+              expression: 'last(/NetStorm Monitor Trappers/netstorm.monitor.backup.status)=0'
+              name: 'NetStorm: сбой дампа БД на monitor'
+              priority: HIGH
+            - uuid: a1b2c3d4e5f640048000000000000008
+              expression: 'nodata(/NetStorm Monitor Trappers/netstorm.monitor.backup.status,26h)=1'
+              name: 'NetStorm: дамп БД на monitor не выполнялся более 26 часов'
+              priority: AVERAGE
+      valuemaps:
+        - uuid: a1b2c3d4e5f640058000000000000003
+          name: 'NetStorm Job Status'
+          mappings:
+            - value: '0'
+              newvalue: Failed
+            - value: '1'
+              newvalue: OK
