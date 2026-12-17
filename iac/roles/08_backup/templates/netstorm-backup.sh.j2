@@ -6,6 +6,20 @@ REMOTE="{{ backup_remote_user }}@{{ backup_remote_host }}"
 REMOTE_DIR="{{ backup_remote_dir }}"
 SSH_OPTS="-i {{ backup_ssh_key }} -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"
 
+ZBX_IP="{{ backup_zabbix_ip }}"
+ZBX_PORT="{{ backup_zabbix_port }}"
+ZBX_HOST="{{ backup_zabbix_host }}"
+ZBX_KEY="{{ backup_zabbix_key }}"
+ZBX_TRAPPER="/opt/pmi/bin/send_zabbix_trap.py"
+
+send_trap() {
+    local val="$1"
+    if [ -x "${ZBX_TRAPPER}" ]; then
+        python3 "${ZBX_TRAPPER}" --zabbix-ip "${ZBX_IP}" --zabbix-port "${ZBX_PORT}" --host "${ZBX_HOST}" --key "${ZBX_KEY}" --value "${val}" || true
+    fi
+}
+trap 'send_trap 0' ERR
+
 echo "[*] Checking SSH connectivity to ${REMOTE}..."
 ssh ${SSH_OPTS} "${REMOTE}" "mkdir -p '${REMOTE_DIR}/files' '${REMOTE_DIR}/victoriametrics/latest'"
 
@@ -56,4 +70,5 @@ rsync -aL --delete -e "ssh ${SSH_OPTS}" \
 echo "[OK] VictoriaMetrics snapshot ${SNAP} synced."
 {% endif %}
 
+send_trap 1
 echo "[OK] NetStorm remote backup finished at $(date -Is)"
