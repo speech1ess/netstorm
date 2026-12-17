@@ -8,6 +8,21 @@ if ! flock -n 9; then
     exit 0
 fi
 
+ZBX_IP="{{ mirror_zabbix_ip }}"
+ZBX_PORT="{{ mirror_zabbix_port }}"
+ZBX_HOST="{{ mirror_zabbix_host }}"
+ZBX_KEY="{{ mirror_zabbix_key }}"
+ZBX_TRAPPER="/opt/pmi/bin/send_zabbix_trap.py"
+
+send_trap() {
+    local val="$1"
+    if [ -x "${ZBX_TRAPPER}" ]; then
+        python3 "${ZBX_TRAPPER}" --zabbix-ip "${ZBX_IP}" --zabbix-port "${ZBX_PORT}" --host "${ZBX_HOST}" --key "${ZBX_KEY}" --value "${val}" || true
+    fi
+}
+trap 'rc=$?; if [ "$rc" -ne 0 ]; then send_trap 0; fi' EXIT
+
+
 REMOTE="{{ mirror_remote_user }}@{{ mirror_remote_host }}"
 REMOTE_DIR="{{ mirror_remote_dir }}"
 RESULTS_DIR="{{ mirror_results_dir }}"
@@ -42,4 +57,5 @@ echo "[*] Syncing ${RESULTS_DIR}/ -> ${REMOTE}:${REMOTE_DIR}/..."
 rsync "${RSYNC_OPTS[@]}" -e "ssh ${SSH_OPTS}" \
     "${RESULTS_DIR}/" "${REMOTE}:${REMOTE_DIR}/"
 
+send_trap 1
 echo "[OK] NetStorm mirror sync finished at $(date -Is)"

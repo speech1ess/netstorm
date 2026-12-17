@@ -110,3 +110,18 @@
       ansible.builtin.command: /usr/bin/python3 /opt/pmi/iac/scripts/netops_parse.py
       run_once: true
       changed_when: false
+
+    - name: Send SW-IEP calibration status trap to Zabbix
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          val=$(python3 -c 'import json; c=json.load(open("/var/lib/netstorm-netops/state.json")).get("meta",{}).get("sw_iep_calibration"); print("" if c is None else ("1" if c else "0"))')
+          if [ -n "$val" ]; then
+            /usr/bin/python3 /opt/pmi/bin/send_zabbix_trap.py \
+              --zabbix-ip "{{ hostvars['netstorm-monitor']['ansible_host'] | default('10.207.87.13') }}" \
+              --host "{{ hostvars['netstorm-lss']['zabbix_host_name'] | default('trex-1') }}" \
+              --key "netstorm.calibration.status" \
+              --value "$val"
+          fi
+      run_once: true
+      changed_when: false

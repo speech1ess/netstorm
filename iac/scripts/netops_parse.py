@@ -394,6 +394,9 @@ def _parse_eltex(sw_key: str, raw_dir: Path, fallback_cfg: Path, overrides: dict
             elif ln.startswith("ip vrf forwarding "):
                 vrf = ln[len("ip vrf forwarding "):].strip()
                 vrfs.add(vrf)
+            elif ln.startswith("ip vrf "):
+                vrf = ln[len("ip vrf "):].strip()
+                vrfs.add(vrf)
             elif ln.startswith("ip address "):
                 m_ip = re.match(r"^ip address\s+(\d+\.\d+\.\d+\.\d+)\s+(\d+\.\d+\.\d+\.\d+|/\d+)", ln)
                 if m_ip:
@@ -561,6 +564,7 @@ def _parse_eltex(sw_key: str, raw_dir: Path, fallback_cfg: Path, overrides: dict
         "mgmt_ip": "10.207.128.21",
         "port_groups": ["100G"],
         "vrfs": sorted(vrfs),
+        "vlan500_vrf": next((x["vrf"] for x in svis if x["vlan"] == 500), None),
         "ports": ports,
         "svis": svis,
         "routes": routes,
@@ -1030,6 +1034,12 @@ def main():
             "routes": sw["routes"],
         }
 
+    sw_iep_v500_vrf = switches_raw.get("sw-iep", {}).get("vlan500_vrf")
+    if sources_meta.get("sw-iep", {}).get("status") == "ok" and sw_iep_v500_vrf:
+        sw_iep_calibration = (sw_iep_v500_vrf == "VRF-INT-IEP")
+    else:
+        sw_iep_calibration = None
+
     state = {
         "schema_version": 1,
         "is_mock": False,
@@ -1037,6 +1047,8 @@ def main():
             "generated_at": now_iso,
             "collector_host": os.uname().nodename,
             "active_stand_mode": active_mode,
+            "sw_iep_calibration": sw_iep_calibration,
+            "sw_iep_vlan500_vrf": sw_iep_v500_vrf,
             "sources": sources_meta,
         },
         "summary": {

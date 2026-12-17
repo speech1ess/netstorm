@@ -17,3 +17,9 @@ mirror_rsync_compress_level: 3
 
 mirror_timer_enabled: false
 mirror_schedule_oncalendar: "hourly"
+
+# Zabbix trapper (статус синка витрины отправляется с LSS)
+mirror_zabbix_ip: "{{ hostvars['netstorm-monitor']['ansible_host'] | default('10.207.87.13') }}"
+mirror_zabbix_port: 10051
+mirror_zabbix_host: "{{ zabbix_host_name | default('trex-1') }}"
+mirror_zabbix_key: "netstorm.mirror.status"
