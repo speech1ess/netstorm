@@ -5,11 +5,10 @@ backup_min_free_gb: 10
 backup_remote_host: "10.207.87.13"
 backup_remote_dir: "/srv/netstorm-backup"
 
-# Таймер включаем осознанно после проверки полного прогона
 backup_timer_enabled: true
 backup_schedule_oncalendar: "Sun *-*-* 04:00:00"
 
-# Результаты и тяжёлые логи унесены на netstorm-mirror; в бэкапе — код, конфиги, база шедулера, дампы свитчей и ключи
+# Результаты и тяжёлые логи унесены на netstorm-mirror; в бэкапе — код, конфиги, БД шедулера, дампы свитчей и ключи
 backup_sources:
   - "/opt/pmi/config"
   - "/opt/pmi/iac"
@@ -17,7 +16,6 @@ backup_sources:
   - "/opt/pmi/web"
   - "/opt/pmi/lib"
   - "/opt/pmi/data/scheduler.db"
-  - "/opt/pmi/iac/configs/switches"
   - "/var/lib/netstorm-netops/raw"
   - "/home/ansible/.ssh"
   - "/etc/trex_cfg_2.yaml"
@@ -28,7 +26,7 @@ backup_archive_jtl: false
 backup_zstd_level: 6
 backup_zstd_threads: 4
 
-# VictoriaMetrics живёт в роли 05_telemetry на LSS — снапшотим через HTTP API и синкаем в /srv/netstorm-backup/victoriametrics/latest
+# VictoriaMetrics на LSS — снапшотим через HTTP API и синкаем в /srv/netstorm-backup/victoriametrics/latest
 backup_vm_enabled: true
 backup_vm_url: "http://127.0.0.1:8428"
 backup_vm_data_dir: "/var/lib/victoria-metrics"
@@ -42,10 +40,10 @@ monitor_backup_pg_full_retain_days: 3
 monitor_backup_timer_enabled: true
 monitor_backup_oncalendar: "*-*-* 03:30:00"
 
-# Адрес Zabbix берётся из ansible_host хоста netstorm-monitor
+# Zabbix trapper: адрес из ansible_host монитора; имя хоста в Zabbix можно переопределить в host_vars через zabbix_host_name
 backup_zabbix_ip: "{{ hostvars['netstorm-monitor']['ansible_host'] | default('10.207.87.13') }}"
 backup_zabbix_port: 10051
-backup_zabbix_host: "netstorm-lss"
+backup_zabbix_host: "{{ zabbix_host_name | default('trex-1') }}"
 backup_zabbix_key: "netstorm.backup.status"
-monitor_backup_zabbix_host: "netstorm-monitor"
+monitor_backup_zabbix_host: "{{ zabbix_host_name | default('Zabbix server') }}"
 monitor_backup_zabbix_key: "netstorm.monitor.backup.status"

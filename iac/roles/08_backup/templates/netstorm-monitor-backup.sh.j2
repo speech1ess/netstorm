@@ -9,6 +9,31 @@ if ! flock -n 9; then
     exit 0
 fi
 
+ZBX_IP="127.0.0.1"
+ZBX_PORT="{{ backup_zabbix_port | default(10051) }}"
+ZBX_HOST="{{ monitor_backup_zabbix_host }}"
+ZBX_KEY="{{ monitor_backup_zabbix_key }}"
+
+{% raw %}
+send_trap() {
+    python3 - "${ZBX_IP}" "${ZBX_PORT}" "${ZBX_HOST}" "${ZBX_KEY}" "$1" << 'ZBX_PY' || true
+import json, socket, struct, sys
+ip, port, host, key, val = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5]
+raw = json.dumps({"request": "sender data", "data": [{"host": host, "key": key, "value": val}]}).encode("utf-8")
+pkt = b"ZBXD\x01" + struct.pack("<Q", len(raw)) + raw
+try:
+    with socket.create_connection((ip, port), timeout=3.0) as s:
+        s.sendall(pkt)
+        hdr = s.recv(13)
+        body = s.recv(4096) if len(hdr) == 13 else b""
+    print(f"[Zabbix] {host} {key}={val} -> {body.decode('utf-8', 'replace')}")
+except Exception as e:
+    print(f"[WARN] Zabbix trap failed ({key}): {e}", file=sys.stderr)
+ZBX_PY
+}
+trap 'rc=$?; if [ "$rc" -ne 0 ]; then send_trap 0; fi' EXIT
+{% endraw %}
+
 MOUNT_ROOT="{{ backup_remote_dir | default('/srv/netstorm-backup') }}"
 BACKUP_ROOT="{{ monitor_backup_dir }}"
 MIN_FREE_GB={{ monitor_backup_min_free_gb }}
@@ -86,4 +111,5 @@ find "${BACKUP_ROOT}/grafana" "${BACKUP_ROOT}/zabbix-config" "${BACKUP_ROOT}/con
 find "${BACKUP_ROOT}/zabbix-full" \
     -type f -name '*.zst' -mtime +{{ monitor_backup_pg_full_retain_days }} -delete
 
+send_trap 1
 echo "[OK] Monitor backup finished at $(date -Is)"
