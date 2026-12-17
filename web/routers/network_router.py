@@ -384,3 +384,183 @@ async def get_refresh_status():
         "result": info.get("Result", ""),
         "finished_at": info.get("ExecMainExitTimestamp", ""),
     }
+
+
+import os
+import re as _re
+import threading
+from datetime import datetime
+import yaml
+from fastapi import HTTPException
+from pydantic import BaseModel
+
+_NETOPS_DUTS_DIR = Path("/opt/pmi/iac/roles/09_netops/vars/duts")
+_NETOPS_PLAYBOOK = "/opt/pmi/iac/ops_netops_apply.yml"
+_SESSION_STATE_PATH = Path("/opt/pmi/.session_state.json")
+_NETOPS_SWITCH_LOCK = threading.Lock()
+_NETOPS_SWITCH_STATE = {
+    "running": False,
+    "target": None,
+    "ok": None,
+    "error": None,
+    "started_at": None,
+    "finished_at": None,
+    "output_tail": "",
+}
+
+
+class NetopsProfileReq(BaseModel):
+    profile: str
+
+
+def _read_netops_calib_meta() -> dict:
+    res = {"calibration": None, "vlan500_vrf": None, "state_at": None}
+    if STATE_FILE.is_file():
+        try:
+            m = json.loads(STATE_FILE.read_text(encoding="utf-8")).get("meta", {})
+            res["calibration"] = m.get("sw_iep_calibration")
+            res["vlan500_vrf"] = m.get("sw_iep_vlan500_vrf")
+            res["state_at"] = m.get("generated_at")
+        except Exception:
+            pass
+    return res
+
+
+def _list_netops_profiles() -> list:
+    items = []
+    if _NETOPS_DUTS_DIR.is_dir():
+        for f in sorted(_NETOPS_DUTS_DIR.glob("*.yml")):
+            try:
+                raw = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+                spec = raw.get("dut_spec") or {}
+                name = str(spec.get("name") or f.stem).strip()
+                items.append({
+                    "name": name,
+                    "description": str(spec.get("description") or "").strip(),
+                    "mode": str(spec.get("mode") or "dut").strip(),
+                    "draft": bool(spec.get("draft", False)),
+                })
+            except Exception:
+                continue
+    items.sort(key=lambda x: (0 if x["mode"] == "bypass" else 1, 1 if x["draft"] else 0, x["name"]))
+    return items
+
+
+def _is_test_session_active() -> bool:
+    if not _SESSION_STATE_PATH.is_file():
+        return False
+    try:
+        data = json.loads(_SESSION_STATE_PATH.read_text(encoding="utf-8"))
+        pid = data.get("pid")
+        if isinstance(pid, int) and pid > 0:
+            try:
+                os.kill(pid, 0)
+                return True
+            except ProcessLookupError:
+                return False
+            except PermissionError:
+                return True
+        st = str(data.get("status", "")).lower()
+        return st in ("running", "starting", "stopping", "active")
+    except Exception:
+        return True
+
+
+def _run_netops_profile_worker(profile: str, want_calib: bool) -> None:
+    try:
+        cmd = [
+            "sudo", "-H", "-u", "ansible",
+            "env", "ANSIBLE_CONFIG=/opt/pmi/iac/ansible.cfg",
+            "/usr/bin/ansible-playbook", _NETOPS_PLAYBOOK,
+            "-e", f"dut_profile={profile}",
+        ]
+        res = subprocess.run(
+            cmd, cwd="/opt/pmi/iac", capture_output=True, text=True, timeout=180
+        )
+        out = ((res.stdout or "") + "\n" + (res.stderr or "")).strip()
+        tail = "\n".join(out.splitlines()[-15:])
+        if res.returncode == 0:
+            cur_calib = _read_netops_calib_meta().get("calibration")
+            if cur_calib is not want_calib:
+                subprocess.run(
+                    ["systemctl", "start", COLLECTOR_UNIT],
+                    capture_output=True, text=True, timeout=90
+                )
+            with _NETOPS_SWITCH_LOCK:
+                _NETOPS_SWITCH_STATE.update({
+                    "running": False,
+                    "ok": True,
+                    "error": None,
+                    "finished_at": datetime.now().isoformat(timespec="seconds"),
+                    "output_tail": tail,
+                })
+        else:
+            with _NETOPS_SWITCH_LOCK:
+                _NETOPS_SWITCH_STATE.update({
+                    "running": False,
+                    "ok": False,
+                    "error": f"ansible-playbook exited with code {res.returncode}",
+                    "finished_at": datetime.now().isoformat(timespec="seconds"),
+                    "output_tail": tail,
+                })
+    except Exception as exc:
+        with _NETOPS_SWITCH_LOCK:
+            _NETOPS_SWITCH_STATE.update({
+                "running": False,
+                "ok": False,
+                "error": str(exc),
+                "finished_at": datetime.now().isoformat(timespec="seconds"),
+            })
+
+
+@router.get("/profiles")
+async def get_netops_profiles():
+    meta = _read_netops_calib_meta()
+    with _NETOPS_SWITCH_LOCK:
+        st = dict(_NETOPS_SWITCH_STATE)
+    return {
+        **meta,
+        "busy": st["running"],
+        "active_target": st["target"] if st["running"] else None,
+        "profiles": _list_netops_profiles(),
+    }
+
+
+@router.post("/profile")
+async def apply_netops_profile(req: NetopsProfileReq):
+    profile = (req.profile or "").strip()
+    if not _re.match(r"^[a-zA-Z0-9_-]+$", profile):
+        raise HTTPException(status_code=400, detail="Некорректное имя профиля.")
+    profiles = {p["name"]: p for p in _list_netops_profiles()}
+    if profile not in profiles:
+        raise HTTPException(status_code=404, detail=f"Профиль '{profile}' не найден.")
+    if profiles[profile]["draft"]:
+        raise HTTPException(status_code=400, detail=f"Профиль '{profile}' помечен как draft.")
+    if _is_test_session_active():
+        raise HTTPException(status_code=409, detail="Идёт активный тест — остановите его перед переключением режима стенда.")
+
+    with _NETOPS_SWITCH_LOCK:
+        if _NETOPS_SWITCH_STATE["running"]:
+            raise HTTPException(status_code=409, detail=f"Уже выполняется переключение на '{_NETOPS_SWITCH_STATE['target']}'.")
+        _NETOPS_SWITCH_STATE.update({
+            "running": True,
+            "target": profile,
+            "ok": None,
+            "error": None,
+            "started_at": datetime.now().isoformat(timespec="seconds"),
+            "finished_at": None,
+            "output_tail": "",
+        })
+
+    want_calib = profiles[profile]["mode"] == "bypass"
+    t = threading.Thread(target=_run_netops_profile_worker, args=(profile, want_calib), daemon=True)
+    t.start()
+    return {"ok": True, "status": "started", "target": profile}
+
+
+@router.get("/profile/status")
+async def get_netops_profile_status():
+    meta = _read_netops_calib_meta()
+    with _NETOPS_SWITCH_LOCK:
+        st = dict(_NETOPS_SWITCH_STATE)
+    return {**st, **meta}

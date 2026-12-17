@@ -37,6 +37,21 @@
         <a href="http://10.207.87.13:3000/d/qraQB20Dk/netstorm-ngfw" target="_blank" class="text-blue-400 hover:text-blue-300 transition text-[11px] uppercase font-bold">📈 Мониторинг ↗</a>
         
         <div class="ml-auto flex items-center gap-3">
+            <details id="netops-mode-menu" class="relative hidden">
+                <summary id="netops-mode-btn" class="list-none cursor-pointer text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700 hover:border-zinc-500 transition flex items-center gap-1.5 select-none" title="Режим коммутации стенда (нажмите для переключения)">
+                    <span id="netops-mode-label">🔀 DUT</span>
+                    <span class="text-[8px] opacity-70">▼</span>
+                </summary>
+                <div id="netops-mode-dropdown" class="absolute right-0 mt-2 w-72 bg-[#0d0d0d] border border-zinc-700 rounded-lg shadow-xl py-1.5 z-30 flex flex-col">
+                    <div class="px-3 py-1.5 text-[10px] text-zinc-500 uppercase tracking-widest border-b border-zinc-800/80">Режим стенда</div>
+                    <div id="netops-mode-options" class="flex flex-col py-1"></div>
+                    <div class="border-t border-zinc-800/80 pt-1 mt-1 px-2">
+                        <button type="button" onclick="refreshNetopsModeFromHeader()" class="w-full text-left px-2 py-1.5 text-[11px] text-zinc-400 hover:text-white hover:bg-zinc-800 rounded transition flex items-center gap-2">
+                            <span>🔄</span><span>Опросить коммутаторы</span>
+                        </button>
+                    </div>
+                </div>
+            </details>
             <button id="kill-btn" onclick="activateKillSwitch()" class="hidden text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded bg-red-900/80 text-white border border-red-500 hover:bg-red-500 transition shadow-[0_0_15px_rgba(239,68,68,0.5)] items-center gap-1 cursor-pointer">
                 🛑 KILL
             </button>

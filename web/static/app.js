@@ -199,16 +199,49 @@ function renderPmiMeta(meta, activeConfig) {
     if (dutEl) {
         const dutName = meta?.dut_name || meta?.dut_label || '';
         const modes = Array.isArray(meta?.dut_modes) ? meta.dut_modes : [];
+        const modesStr = modes.length ? ` · ${modes.join(', ')}` : '';
+        const swCalib = meta?.sw_iep_calibration;
+        const vrfNote = meta?.sw_iep_vlan500_vrf ? `vlan500=${meta.sw_iep_vlan500_vrf}` : '';
+        const tsNote = meta?.sw_iep_state_at ? ` · снято ${String(meta.sw_iep_state_at).replace('T', ' ').slice(0, 19)}` : '';
+        const cfgIsCalib = /calibr|калибр|bypass|байпас|loopback|петл/i.test(`${dutName} ${meta?.dut_label || ''} ${modes.join(' ')}`);
+
+        const resetStyle = () => {
+            dutEl.style.backgroundColor = '';
+            dutEl.style.borderColor = '';
+            dutEl.style.color = '';
+        };
+
         if (dutName || modes.length) {
-            const modesStr = modes.length ? ` · ${modes.join(', ')}` : '';
             dutEl.textContent = `🎯 ${dutName || 'DUT'}${modesStr}`;
-            dutEl.title = meta?.dut_label || `${dutName}${modesStr}`;
+            if (swCalib === true && !cfgIsCalib) {
+                dutEl.style.backgroundColor = 'rgba(127, 29, 29, 0.85)';
+                dutEl.style.borderColor = '#ef4444';
+                dutEl.style.color = '#fecaca';
+                dutEl.title = `РАССИНХРОН: стенд в режиме калибровки (${vrfNote}), а в ПМИ выбран боевой DUT "${dutName}". Переключите режим в шапке или смените ПМИ${tsNote}`;
+            } else if (swCalib === true) {
+                dutEl.style.backgroundColor = 'rgba(120, 53, 15, 0.85)';
+                dutEl.style.borderColor = '#f59e0b';
+                dutEl.style.color = '#fde68a';
+                dutEl.title = `Стенд в режиме калибровки (${vrfNote})${tsNote}`;
+            } else if (swCalib === false && cfgIsCalib) {
+                dutEl.style.backgroundColor = 'rgba(120, 53, 15, 0.85)';
+                dutEl.style.borderColor = '#f59e0b';
+                dutEl.style.color = '#fde68a';
+                dutEl.title = `РАССИНХРОН: в ПМИ указана калибровка, но стенд переключён на боевой DUT (${vrfNote})${tsNote}`;
+            } else {
+                resetStyle();
+                dutEl.title = `${meta?.dut_label || `${dutName}${modesStr}`}${vrfNote ? ` · ${vrfNote}` : ''}${tsNote}`;
+            }
             dutEl.classList.remove('hidden');
             dutEl.classList.add('inline-flex');
         } else {
+            resetStyle();
             dutEl.classList.add('hidden');
             dutEl.classList.remove('inline-flex');
         }
+    }
+    if (typeof renderNetopsModeButton === 'function') {
+        renderNetopsModeButton(meta);
     }
     renderPmiDutBanner(currentPmiMeta, currentTab === 'tests');
     updateNextJobBadge(activeConfig);
@@ -996,4 +1029,235 @@ async function resumePausedSession() {
         console.error("Ошибка при отправке команды продолжения:", e);
         isResuming = false; // В случае ошибки снимаем жесткий лок сразу
     }
+}
+
+
+// ============================================================
+// NetOps Mode Switcher (header button: CALIBRATION / DUT)
+// ============================================================
+const NETOPS_API_PREFIX = "/api/network";
+const CONFIGS_API_URL = "/api/configs";
+let netopsProfilesCache = [];
+let netopsModeBusy = false;
+let netopsPollTimer = null;
+
+function renderNetopsModeButton(meta, busyLabel = null) {
+    const menu = document.getElementById('netops-mode-menu');
+    const btn = document.getElementById('netops-mode-btn');
+    const lbl = document.getElementById('netops-mode-label');
+    if (!menu || !btn || !lbl) return;
+
+    menu.classList.remove('hidden');
+    const swCalib = meta?.sw_iep_calibration ?? meta?.calibration;
+    const vrfNote = meta?.sw_iep_vlan500_vrf || meta?.vlan500_vrf || '';
+    const tsRaw = meta?.sw_iep_state_at || meta?.state_at || '';
+    const tsNote = tsRaw ? ` · снято ${String(tsRaw).replace('T', ' ').slice(0, 19)}` : '';
+
+    if (busyLabel) {
+        lbl.textContent = busyLabel;
+        btn.style.backgroundColor = 'rgba(120, 53, 15, 0.85)';
+        btn.style.borderColor = '#f59e0b';
+        btn.style.color = '#fde68a';
+        btn.title = 'Выполняется операция на коммутаторе...';
+        return;
+    }
+
+    if (swCalib === true) {
+        lbl.textContent = '⚡ CALIBRATION';
+        btn.style.backgroundColor = 'rgba(120, 53, 15, 0.85)';
+        btn.style.borderColor = '#f59e0b';
+        btn.style.color = '#fde68a';
+        btn.title = `Режим калибровки (байпас, ${vrfNote || 'VRF-INT-IEP'})${tsNote}. Нажмите для переключения.`;
+    } else if (swCalib === false) {
+        lbl.textContent = '🔀 DUT';
+        btn.style.backgroundColor = 'rgba(6, 78, 59, 0.45)';
+        btn.style.borderColor = '#10b981';
+        btn.style.color = '#6ee7b7';
+        btn.title = `Боевой режим DUT (${vrfNote || 'VRF-EXT-IEP'})${tsNote}. Нажмите для переключения.`;
+    } else {
+        lbl.textContent = '🔀 РЕЖИМ';
+        btn.style.backgroundColor = '';
+        btn.style.borderColor = '';
+        btn.style.color = '';
+        btn.title = 'Статус коммутации неизвестен — нажмите для опроса или переключения';
+    }
+}
+
+function _netopsEsc(v) {
+    return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderNetopsModeOptions(profiles, swCalib) {
+    const box = document.getElementById('netops-mode-options');
+    if (!box) return;
+    if (!Array.isArray(profiles) || !profiles.length) {
+        box.innerHTML = '<div class="px-3 py-2 text-[11px] text-zinc-500">Профили не найдены</div>';
+        return;
+    }
+    box.innerHTML = profiles.map(p => {
+        const icon = p.mode === 'bypass' ? '⚡' : '🔀';
+        const isCurrent = (p.mode === 'bypass' && swCalib === true);
+        if (p.draft) {
+            return `<div class="px-3 py-1.5 text-[11px] text-zinc-600 cursor-not-allowed flex flex-col">
+                <div class="flex items-center justify-between"><span>${icon} ${_netopsEsc(p.name)}</span><span class="text-[9px] uppercase border border-zinc-700 px-1 rounded">draft</span></div>
+                ${p.description ? `<span class="text-[10px] text-zinc-600 truncate">${_netopsEsc(p.description)}</span>` : ''}
+            </div>`;
+        }
+        return `<button type="button" onclick="switchNetopsProfile('${_netopsEsc(p.name)}')" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 transition flex flex-col ${isCurrent ? 'bg-amber-950/40' : ''}">
+            <div class="flex items-center justify-between text-[11px] font-bold ${p.mode === 'bypass' ? 'text-amber-300' : 'text-emerald-300'}">
+                <span>${icon} ${_netopsEsc(p.name)}</span>
+                ${isCurrent ? '<span class="text-[9px] uppercase text-amber-400">активен</span>' : ''}
+            </div>
+            ${p.description ? `<span class="text-[10px] text-zinc-400 truncate mt-0.5" title="${_netopsEsc(p.description)}">${_netopsEsc(p.description)}</span>` : ''}
+        </button>`;
+    }).join('');
+}
+
+async function refreshPmiMetaOnly() {
+    try {
+        const r = await fetch(CONFIGS_API_URL);
+        if (!r.ok) return;
+        const d = await r.json();
+        renderPmiMeta(d.program_meta, d.active_config);
+    } catch (e) {
+        console.warn('refreshPmiMetaOnly failed', e);
+    }
+}
+
+async function loadNetopsProfiles() {
+    try {
+        const r = await fetch(`${NETOPS_API_PREFIX}/profiles`);
+        if (!r.ok) return;
+        const d = await r.json();
+        netopsProfilesCache = d.profiles || [];
+        renderNetopsModeOptions(netopsProfilesCache, d.calibration);
+        if (d.busy) {
+            netopsModeBusy = true;
+            renderNetopsModeButton(d, `⏳ ${String(d.active_target || 'SWITCH').toUpperCase()}...`);
+            startNetopsSwitchPoll();
+        } else {
+            netopsModeBusy = false;
+            renderNetopsModeButton(currentPmiMeta || d);
+        }
+    } catch (e) {
+        console.warn('loadNetopsProfiles failed', e);
+    }
+}
+
+function startNetopsSwitchPoll() {
+    if (netopsPollTimer) clearInterval(netopsPollTimer);
+    netopsPollTimer = setInterval(async () => {
+        try {
+            const r = await fetch(`${NETOPS_API_PREFIX}/profile/status`);
+            if (!r.ok) return;
+            const st = await r.json();
+            if (!st.running) {
+                clearInterval(netopsPollTimer);
+                netopsPollTimer = null;
+                netopsModeBusy = false;
+                await refreshPmiMetaOnly();
+                await loadNetopsProfiles();
+                if (typeof loadNetworkState === 'function' && typeof currentTab !== 'undefined' && currentTab === 'network') {
+                    loadNetworkState();
+                }
+                if (st.ok === false) {
+                    alert(`Ошибка переключения профиля (${st.target}): ${st.error || 'unknown'}\n\n${st.output_tail || ''}`);
+                }
+            }
+        } catch (e) {
+            console.warn('poll netops profile status failed', e);
+        }
+    }, 2000);
+}
+
+async function switchNetopsProfile(profileName) {
+    const menu = document.getElementById('netops-mode-menu');
+    if (menu) menu.removeAttribute('open');
+    if (netopsModeBusy) return;
+
+    const killBtn = document.getElementById('kill-btn');
+    if (killBtn && !killBtn.classList.contains('hidden')) {
+        alert('Идёт активный тест — остановите его перед переключением режима стенда.');
+        return;
+    }
+
+    const prof = netopsProfilesCache.find(p => p.name === profileName);
+    const desc = prof?.description ? `\n${prof.description}` : '';
+    if (!confirm(`Переключить стенд в профиль "${profileName}"?${desc}`)) return;
+
+    netopsModeBusy = true;
+    renderNetopsModeButton(currentPmiMeta, `⏳ ${profileName.toUpperCase()}...`);
+    try {
+        const r = await fetch(`${NETOPS_API_PREFIX}/profile`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ profile: profileName }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) {
+            netopsModeBusy = false;
+            renderNetopsModeButton(currentPmiMeta);
+            alert(d.detail || d.message || `Ошибка запуска переключения (HTTP ${r.status})`);
+            return;
+        }
+        startNetopsSwitchPoll();
+    } catch (e) {
+        netopsModeBusy = false;
+        renderNetopsModeButton(currentPmiMeta);
+        alert(`Сетевая ошибка при переключении: ${e}`);
+    }
+}
+
+async function refreshNetopsModeFromHeader() {
+    const menu = document.getElementById('netops-mode-menu');
+    if (menu) menu.removeAttribute('open');
+    if (netopsModeBusy) return;
+    netopsModeBusy = true;
+    renderNetopsModeButton(currentPmiMeta, '⏳ ОПРОС...');
+    try {
+        const r = await fetch(`${NETOPS_API_PREFIX}/refresh`, { method: 'POST' });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || d.ok === false) {
+            netopsModeBusy = false;
+            renderNetopsModeButton(currentPmiMeta);
+            alert(d.message || 'Не удалось запустить опрос коммутаторов.');
+            return;
+        }
+        const poll = setInterval(async () => {
+            try {
+                const sr = await fetch(`${NETOPS_API_PREFIX}/refresh/status`);
+                const st = await sr.json();
+                if (!st.running) {
+                    clearInterval(poll);
+                    netopsModeBusy = false;
+                    await refreshPmiMetaOnly();
+                    await loadNetopsProfiles();
+                }
+            } catch (_) {}
+        }, 2000);
+    } catch (e) {
+        netopsModeBusy = false;
+        renderNetopsModeButton(currentPmiMeta);
+    }
+}
+
+document.addEventListener('click', (e) => {
+    const menu = document.getElementById('netops-mode-menu');
+    if (menu && menu.hasAttribute('open') && !menu.contains(e.target)) {
+        menu.removeAttribute('open');
+    }
+});
+
+const _initNetopsMenu = () => {
+    loadNetopsProfiles();
+    const m = document.getElementById('netops-mode-menu');
+    if (m && !m.dataset.bound) {
+        m.dataset.bound = '1';
+        m.addEventListener('toggle', () => { if (m.open) loadNetopsProfiles(); });
+    }
+};
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', _initNetopsMenu);
+} else {
+    _initNetopsMenu();
 }

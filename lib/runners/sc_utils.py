@@ -406,13 +406,34 @@ def dump_session_meta(session_dir: str, active_config: dict) -> None:
         program_conf = active_config.get('program', {})
         dut_conf = program_conf.get('dut', {})
         
+        stand_mode = "unknown"
+        try:
+            if os.path.exists("/etc/netstorm-mode"):
+                stand_mode = open("/etc/netstorm-mode", encoding="utf-8").read().strip() or "unknown"
+        except Exception:
+            pass
+        sw_calib = None
+        sw_vrf = None
+        try:
+            st_path = "/var/lib/netstorm-netops/state.json"
+            if os.path.exists(st_path):
+                with open(st_path, "r", encoding="utf-8") as sf:
+                    nm = json.load(sf).get("meta", {})
+                sw_calib = nm.get("sw_iep_calibration")
+                sw_vrf = nm.get("sw_iep_vlan500_vrf")
+        except Exception:
+            pass
+
         # Формируем строгий DTO
         meta_payload = {
             "description": program_conf.get('description', 'Auto-generated load test'),
             "dut_label": dut_conf.get('label', 'Unknown DUT'),
             "dut_type": dut_conf.get('type', 'Unknown'),
             # Берем лимиты или ставим безопасные дефолты
-            "thresholds": dut_conf.get('thresholds') or dut_conf.get('tresholds') or {'warn': 0.05, 'fatal': 0.1}
+            "thresholds": dut_conf.get('thresholds') or dut_conf.get('tresholds') or {'warn': 0.05, 'fatal': 0.1},
+            "stand_mode": stand_mode,
+            "calibration": sw_calib,
+            "vlan500_vrf": sw_vrf,
         }
         
         meta_path = os.path.join(session_dir, 'session_meta.json')

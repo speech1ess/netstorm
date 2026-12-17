@@ -69,8 +69,23 @@ def get_menu_nodes(items):
 
     return nodes
 
+def _read_sw_iep_calibration() -> dict:
+    res = {"sw_iep_calibration": None, "sw_iep_vlan500_vrf": None, "sw_iep_state_at": None}
+    try:
+        import json
+        state_path = "/var/lib/netstorm-netops/state.json"
+        if os.path.exists(state_path):
+            with open(state_path, "r", encoding="utf-8") as f:
+                m = json.load(f).get("meta", {})
+            res["sw_iep_calibration"] = m.get("sw_iep_calibration")
+            res["sw_iep_vlan500_vrf"] = m.get("sw_iep_vlan500_vrf")
+            res["sw_iep_state_at"] = m.get("generated_at")
+    except Exception:
+        pass
+    return res
+
 def _extract_pmi_meta(filename: str) -> dict:
-    meta = {"description": "", "dut_label": "", "dut_name": "", "dut_modes": []}
+    meta = {"description": "", "dut_label": "", "dut_name": "", "dut_modes": [], **_read_sw_iep_calibration()}
     if not filename:
         return meta
     cfg_dir = SharedConfig.get('paths.config', '/opt/pmi/config')
