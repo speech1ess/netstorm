@@ -379,11 +379,21 @@ function switchTab(tabId) {
     const configsContainer = document.getElementById('configs-container');
     const diagContainer = document.getElementById('diag-container');
     const schedulerContainer = document.getElementById('scheduler-container');
+    const networkContainer = document.getElementById('network-container');
 
     if (grid) grid.classList.add('hidden');
     if (configsContainer) configsContainer.classList.add('hidden');
     if (diagContainer) diagContainer.classList.add('hidden');
     if (schedulerContainer) schedulerContainer.classList.add('hidden');
+    if (networkContainer) networkContainer.classList.add('hidden');
+
+    if (tabId === 'network') {
+        if (networkContainer) {
+            networkContainer.classList.remove('hidden');
+            if (typeof NetworkTab !== 'undefined') NetworkTab.init();
+        }
+        return;
+    }
 
     if (tabId === 'scheduler') {
         if (schedulerContainer) {

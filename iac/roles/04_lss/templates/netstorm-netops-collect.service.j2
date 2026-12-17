@@ -1,0 +1,12 @@
+[Unit]
+Description=NetStorm NetOps Read-Only Switch Collector
+After=network-online.target
+
+[Service]
+Type=oneshot
+User={{ netops_collector_user }}
+Group={{ netops_collector_group }}
+WorkingDirectory={{ netops_iac_dir }}
+ExecStart=/usr/bin/ansible-playbook {{ netops_iac_dir }}/ops_netops_collect.yml
+TimeoutStartSec={{ netops_collector_timeout_sec }}
+Nice=10

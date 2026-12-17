@@ -1,0 +1,112 @@
+---
+- name: Read-only collect live state from switches for NetStorm Mini-IPAM
+  hosts: switches
+  connection: local
+  gather_facts: false
+  become: false
+
+  vars:
+    raw_base_dir: "/var/lib/netstorm-netops/raw"
+
+  tasks:
+    - name: Ensure switch raw directory exists
+      ansible.builtin.file:
+        path: "{{ raw_base_dir }}/{{ inventory_hostname }}"
+        state: directory
+        mode: "0750"
+
+    - name: Collect live outputs from Eltex (SW-IEP)
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -u
+          outdir="{{ raw_base_dir }}/{{ inventory_hostname }}"
+          run_eltex() {
+            local cmd="$1"
+            local dest="$2"
+            local fifo
+            fifo=$(mktemp -u /tmp/eltex_c.XXXXXX)
+            mkfifo "$fifo"
+            exec 3<>"$fifo"
+            rm -f "$fifo"
+            timeout 35 sshpass -f "{{ eltex_pass_file }}" ssh -o StrictHostKeyChecking=accept-new "{{ ansible_user }}@{{ ansible_host }}" "$cmd" <&3 2>/dev/null | tr -d '\r' > "${dest}.tmp"
+            local rc=${PIPESTATUS[0]}
+            exec 3>&-
+            if [ "$rc" -ne 124 ] && [ -s "${dest}.tmp" ]; then
+              mv "${dest}.tmp" "$dest"
+              return 0
+            fi
+            rm -f "${dest}.tmp"
+            return 1
+          }
+          fail=0
+          run_eltex "show running-config"                  "$outdir/running.cfg"     || fail=1
+          run_eltex "show interfaces status"               "$outdir/status.txt"      || fail=1
+          run_eltex "show fiber-ports optical-transceiver" "$outdir/transceiver.txt" || fail=1
+          run_eltex "show lldp neighbors"                  "$outdir/lldp.txt"        || true
+          run_eltex "show mac address-table"               "$outdir/mac.txt"         || true
+          ts=$(date -Iseconds)
+          if [ "$fail" -eq 0 ]; then
+            printf '{"status":"ok","fetched_at":"%s","error":null}\n' "$ts" > "$outdir/meta.json"
+          else
+            printf '{"status":"error","fetched_at":"%s","error":"SSH timeout or empty output"}\n' "$ts" > "$outdir/meta.json"
+            exit 1
+          fi
+      when: "'eltex' in group_names"
+      ignore_errors: true
+      changed_when: false
+
+    - name: Collect live outputs from Huawei (SW-INT-01)
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -u
+          outdir="{{ raw_base_dir }}/{{ inventory_hostname }}"
+          raw_file="$outdir/_session.raw"
+          printf "screen-length 0 temporary\ndisplay current-configuration\ndisplay interface brief\ndisplay transceiver\ndisplay transceiver diagnosis interface\ndisplay lldp neighbor brief\ndisplay mac-address\nquit\n" \
+            | timeout 45 ssh -T -i "{{ huawei_ssh_key_file }}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new "{{ ansible_user }}@{{ ansible_host }}" 2>/dev/null \
+            | tr -d '\r' > "$raw_file"
+          rc=${PIPESTATUS[1]}
+          ts=$(date -Iseconds)
+          if [ "$rc" -eq 124 ] || [ ! -s "$raw_file" ]; then
+            printf '{"status":"error","fetched_at":"%s","error":"SSH timeout or empty output"}\n' "$ts" > "$outdir/meta.json"
+            exit 1
+          fi
+          python3 - "$raw_file" "$outdir" "$ts" << 'PYEOF'
+          import json, re, sys
+          from pathlib import Path
+          raw = Path(sys.argv[1]).read_text(encoding="utf-8", errors="ignore")
+          out = Path(sys.argv[2])
+          ts = sys.argv[3]
+          parts = re.split(r"(?m)^[^\n]*<[^>]+>(display\s+[^\n]+|quit)\s*$", raw)
+          mapping = {
+              "display current-configuration": "running.cfg",
+              "display interface brief": "brief.txt",
+              "display transceiver": "transceiver.txt",
+              "display transceiver diagnosis interface": "dom.txt",
+              "display lldp neighbor brief": "lldp.txt",
+              "display mac-address": "mac.txt",
+          }
+          written = 0
+          for i in range(1, len(parts) - 1, 2):
+              cmd = parts[i].strip().lower()
+              body = parts[i + 1].strip() + "\n"
+              for key, fname in mapping.items():
+                  if cmd == key and len(body) > 5:
+                      (out / fname).write_text(body, encoding="utf-8")
+                      written += 1
+          status = "ok" if written >= 3 else "error"
+          err = None if status == "ok" else f"Parsed only {written} sections"
+          (out / "meta.json").write_text(json.dumps({"status": status, "fetched_at": ts, "error": err}), encoding="utf-8")
+          if status != "ok":
+              sys.exit(1)
+          PYEOF
+          rm -f "$raw_file"
+      when: "'huawei' in group_names"
+      ignore_errors: true
+      changed_when: false
+
+    - name: Build normalized /var/lib/netstorm-netops/state.json
+      ansible.builtin.command: /usr/bin/python3 /opt/pmi/iac/scripts/netops_parse.py
+      run_once: true
+      changed_when: false

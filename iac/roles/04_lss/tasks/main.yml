@@ -10,3 +10,7 @@
 - name: NetStorm orchestrator services
   ansible.builtin.import_tasks: services.yml
   tags: [netstorm_services]
+
+- name: NetStorm NetOps read-only switch collector
+  ansible.builtin.import_tasks: netops_collector.yml
+  tags: [netops_collector]

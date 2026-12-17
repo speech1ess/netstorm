@@ -37,3 +37,13 @@ required_binaries:
   - /usr/local/bin/process-exporter
   - /usr/local/bin/nginx-prometheus-exporter
   - /usr/bin/java
+
+# NetStorm NetOps read-only switch collector
+netops_iac_dir: "/opt/pmi/iac"
+netops_state_dir: "/var/lib/netstorm-netops"
+netops_collector_user: "ansible"
+netops_collector_group: "ansible"
+netops_collector_interval: "15min"
+netops_collector_on_boot: "2min"
+netops_collector_jitter: "20s"
+netops_collector_timeout_sec: 90

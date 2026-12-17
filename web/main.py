@@ -53,6 +53,7 @@ from routers.status_router import router as status_api
 from routers.config_router import router as config_api
 from routers.exec_router import router as exec_api
 from routers.scheduler_router import router as scheduler_api
+from routers.network_router import router as network_api
 
 # 🟢 4. ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ
 app = FastAPI(title="NetStorm Orchestrator")
@@ -66,6 +67,7 @@ app.include_router(status_api)
 app.include_router(config_api)
 app.include_router(exec_api)
 app.include_router(scheduler_api)
+app.include_router(network_api)
 
 TEMPLATES_DIR = os.path.join(CURRENT_DIR, 'templates')
 jinja_env = Environment(loader=FileSystemLoader(TEMPLATES_DIR), auto_reload=True)

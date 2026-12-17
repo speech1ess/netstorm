@@ -1,0 +1,18 @@
+# Ручные заметки и переопределения меток владения (scope: managed_active | owned_hold | shared_uplink)
+ports:
+  sw-iep:
+    Hu1/0/9:
+      note: "Перекоммутировано с fw-kx1000 на PT NGFW 3040"
+    Hu1/0/10:
+      note: "Перекоммутировано с fw-kx1000 на PT NGFW 3040"
+    Hu1/0/11:
+      note: "Перекоммутировано с fw-kx1000 на PT NGFW 3040"
+    Hu1/0/12:
+      note: "Перекоммутировано с fw-kx1000 на PT NGFW 3040"
+  sw-int-01:
+    XG0/0/19:
+      scope: shared_uplink
+      note: "Континент 4 (50/50)"
+    XG0/0/20:
+      scope: shared_uplink
+      note: "Континент 4 (50/50)"

@@ -1,0 +1,54 @@
+---
+- name: Ensure NetOps state directory exists
+  ansible.builtin.file:
+    path: "{{ netops_state_dir }}"
+    state: directory
+    owner: "{{ netops_collector_user }}"
+    group: "{{ netops_collector_group }}"
+    mode: "0755"
+  become: true
+
+- name: Ensure NetOps raw switch outputs directory exists (restricted)
+  ansible.builtin.file:
+    path: "{{ netops_state_dir }}/raw"
+    state: directory
+    owner: "{{ netops_collector_user }}"
+    group: "{{ netops_collector_group }}"
+    mode: "0750"
+  become: true
+
+- name: Ensure NetOps parser script is executable
+  ansible.builtin.file:
+    path: "{{ netops_iac_dir }}/scripts/netops_parse.py"
+    mode: "0755"
+  become: true
+
+- name: Deploy netstorm-netops-collect systemd service
+  ansible.builtin.template:
+    src: netstorm-netops-collect.service.j2
+    dest: /etc/systemd/system/netstorm-netops-collect.service
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: reload systemd netstorm
+
+- name: Deploy netstorm-netops-collect systemd timer
+  ansible.builtin.template:
+    src: netstorm-netops-collect.timer.j2
+    dest: /etc/systemd/system/netstorm-netops-collect.timer
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: reload systemd netstorm
+
+- name: Flush handlers before enabling NetOps timer
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start netstorm-netops-collect timer
+  ansible.builtin.systemd:
+    name: netstorm-netops-collect.timer
+    enabled: true
+    state: started
+  become: true

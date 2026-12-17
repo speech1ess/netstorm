@@ -10,20 +10,27 @@
     <script src="/static/tab_configs.js"></script>
     <script src="/static/tab_diag.js"></script>
     <script src="/static/tab_scheduler.js"></script>
+    <script src="/static/tab_network.js"></script>
     <script src="/static/app.js" defer></script>
 </head>
 <body class="p-6">
 
-    <nav class="flex flex-wrap gap-4 md:gap-6 mb-2 border-b border-green-900 pb-4 items-center sticky top-0 bg-[#050505] z-10 shadow-[0_10px_30px_-10px_rgba(0,0,0,1)]">
+    <nav class="flex flex-wrap gap-3 xl:gap-4 mb-2 whitespace-nowrap border-b border-green-900 pb-4 items-center sticky top-0 bg-[#050505] z-10 shadow-[0_10px_30px_-10px_rgba(0,0,0,1)]">
         <span class="text-white font-bold text-xl mr-2 tracking-wider">NET<span class="text-green-500">STORM</span></span>
         
         <button onclick="switchTab('tests')" id="tab-tests" class="tab-btn opacity-100 text-white border-b-2 border-green-500 pb-1 transition text-[11px] uppercase tracking-wider font-bold">🎯 Сценарии</button>
-        <button onclick="switchTab('profiles')" id="tab-profiles" class="tab-btn opacity-60 hover:opacity-100 hover:text-white pb-1 transition text-[11px] uppercase tracking-wider font-bold">🗂️ Профили</button>
         <button onclick="switchTab('scheduler')" id="tab-scheduler" class="tab-btn opacity-60 hover:opacity-100 hover:text-white pb-1 transition text-[11px] uppercase tracking-wider font-bold">📅 Планировщик</button>
         <button onclick="switchTab('diag')" id="tab-diag" class="tab-btn opacity-60 hover:opacity-100 hover:text-white pb-1 transition text-[11px] uppercase tracking-wider font-bold">🛠 Диагностика</button>
+        <button onclick="switchTab('network')" id="tab-network" class="tab-btn opacity-60 hover:opacity-100 hover:text-white pb-1 transition text-[11px] uppercase tracking-wider font-bold">🌐 Сеть</button>
         <button onclick="switchTab('configs')" id="tab-configs" class="tab-btn opacity-60 hover:opacity-100 hover:text-white pb-1 transition text-[11px] uppercase tracking-wider font-bold">⚙️ Конфигурация</button>
-        <button onclick="switchTab('logs')" id="tab-logs" class="tab-btn opacity-60 hover:opacity-100 hover:text-white pb-1 transition text-[11px] uppercase tracking-wider font-bold">🗄️ Логи и Отчеты</button>
         
+                <details id="nav-more-menu" class="relative">
+            <summary class="list-none cursor-pointer opacity-60 hover:opacity-100 hover:text-white pb-1 transition text-[11px] uppercase tracking-wider font-bold select-none">⋯ Ещё</summary>
+            <div class="absolute left-0 mt-2 w-44 bg-[#0d0d0d] border border-zinc-700 rounded-lg shadow-xl py-1.5 z-30 flex flex-col">
+                <button onclick="switchTab('profiles'); this.closest('details').removeAttribute('open')" id="tab-profiles" class="tab-btn text-left px-3 py-1.5 opacity-70 hover:opacity-100 hover:bg-zinc-800 hover:text-white transition text-[11px] uppercase tracking-wider font-bold">🗂️ Профили</button>
+                <button onclick="switchTab('logs'); this.closest('details').removeAttribute('open')" id="tab-logs" class="tab-btn text-left px-3 py-1.5 opacity-70 hover:opacity-100 hover:bg-zinc-800 hover:text-white transition text-[11px] uppercase tracking-wider font-bold">🗄️ Логи и Отчеты</button>
+            </div>
+        </details>
         <div class="w-px h-6 bg-zinc-800 mx-2 hidden md:block"></div>
         
         <a href="http://10.207.129.23:8080/" target="_blank" class="text-blue-400 hover:text-blue-300 transition text-[11px] uppercase font-bold">📊 Отчеты ↗</a>
@@ -79,6 +86,7 @@
         </div>
         <div id="grid"></div>
         {% include 'partials/tab_scheduler.html' %}
+        {% include 'partials/tab_network.html' %}
 
         <div id="configs-container" class="hidden transition-all pb-10">
             <div class="flex flex-col lg:flex-row gap-6">

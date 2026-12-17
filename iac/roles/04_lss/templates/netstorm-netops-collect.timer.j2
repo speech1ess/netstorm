@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic NetStorm NetOps Switch State Collection ({{ netops_collector_interval }})
+
+[Timer]
+OnBootSec={{ netops_collector_on_boot }}
+OnUnitActiveSec={{ netops_collector_interval }}
+RandomizedDelaySec={{ netops_collector_jitter }}
+Unit=netstorm-netops-collect.service
+
+[Install]
+WantedBy=timers.target
