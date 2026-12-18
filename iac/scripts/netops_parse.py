@@ -23,7 +23,9 @@ STATE_FILE = STATE_DIR / "state.json"
 PREV_FILE = STATE_DIR / "prev_state.json"
 REPO_CFG_DIR = Path("/opt/pmi/iac/configs/switches")
 OVERRIDES_FILE = Path("/opt/pmi/iac/configs/netops_overrides.yml")
-STAND_YML = Path("/opt/pmi/iac/inventory/group_vars/linux/stand.yml")
+LAB_YML = Path("/opt/pmi/iac/inventory/group_vars/all/lab.yml")
+LSS_YML = Path("/opt/pmi/iac/inventory/group_vars/linux/lss.yml")
+MODE_FILE = Path("/etc/netstorm-mode")
 PORT_MAP_TSV = Path("/opt/pmi/iac/configs/port_map.tsv")
 GLOBAL_YAML = Path("/opt/pmi/config/global.yaml")
 
@@ -134,10 +136,11 @@ def _load_lss_mapping(stand_cfg: dict) -> tuple[dict[tuple[str, str], dict], dic
       - stand_ip_allocs: [{"ip": ..., "role": ..., "node": ..., "source": ...}]
       - active_mode: str
     """
-    active_mode = str(stand_cfg.get("stand_mode") or "unknown")
+    live_mode = _read_text(MODE_FILE).strip()
+    active_mode = live_mode or str(stand_cfg.get("stand_mode") or "unknown")
     profiles = stand_cfg.get("stand_profiles") or {}
     cur_prof = profiles.get(active_mode) or {}
-    l7_enabled = bool(cur_prof.get("l7_enabled", True))
+    l7_enabled = bool(cur_prof.get("jm_enabled", cur_prof.get("l7_enabled", True)))
     l7_ns = stand_cfg.get("l7_namespaces") or {}
 
     # 1. Парсим port_map.tsv (MAC, NUMA, LSS transceiver)
@@ -166,7 +169,9 @@ def _load_lss_mapping(stand_cfg: dict) -> tuple[dict[tuple[str, str], dict], dic
     role_by_pci: dict[str, dict] = {}
     stand_ip_allocs: list[dict] = []
 
-    for p_idx, pair in enumerate(cur_prof.get("pairs") or []):
+    slots_by_id = {int(s["slot"]): s for s in (stand_cfg.get("lab_trex_slots") or [])}
+    for p_idx, raw_pair in enumerate(cur_prof.get("pairs") or []):
+        pair = {**slots_by_id.get(int(raw_pair["slot"]), {}), **raw_pair} if "slot" in raw_pair else raw_pair
         if0, if1 = pair.get("if0"), pair.get("if1")
         ip0, ip1 = pair.get("ip0"), pair.get("ip1")
         if if0:
@@ -940,7 +945,7 @@ def _build_ipam(switches: dict, global_cfg: dict, stand_ip_allocs: list[dict]) -
 def main():
     now_iso = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
     overrides = _read_yaml(OVERRIDES_FILE)
-    stand_cfg = _read_yaml(STAND_YML)
+    stand_cfg = {**_read_yaml(LAB_YML), **_read_yaml(LSS_YML)}
     global_cfg = _read_yaml(GLOBAL_YAML)
     prev_state = _read_json(PREV_FILE) or _read_json(STATE_FILE)
 

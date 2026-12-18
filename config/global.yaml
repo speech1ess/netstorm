@@ -2,7 +2,21 @@ environment: "production"
 debug: true
 
 # ==============================================================================
-# 1. СЕТЕВАЯ ТОПОЛОГИЯ
+# ДИНАМИЧЕСКИЙ ИНКЛЮД РЕЖИМА СТЕНДА (Runtime Override)
+# ==============================================================================
+# Сетевая топология (суперсети TRex, шаг ip_offset, слоты пар a..d, порты SW-IEP)
+# вынесена в единый источник правды (SSOT):
+#   - Топология и пулы IP: /opt/pmi/iac/inventory/group_vars/all/lab.yml
+#   - Режимы генератора:   /opt/pmi/iac/inventory/group_vars/linux/lss.yml
+#
+# При переключении режима роль 04_lss генерирует runtime-снимок ниже (вне git).
+# SharedConfig (lib/shared.py) автоматически делает deep-merge этого JSON поверх
+# global.yaml и отслеживает его mtime — имена переменных в коде и ПМИ не меняются.
+# Переопределить пулы/offset: править lab_pools в lab.yml -> переприменить 09_netops и 04_lss.
+runtime_override: "/var/lib/netstorm/active_stand.json"
+
+# ==============================================================================
+# 1. СЕТЕВАЯ ТОПОЛОГИЯ (фоллбэк, если active_stand.json отсутствует)
 # ==============================================================================
 networks:
   # --- Внешний контур ---
@@ -11,41 +25,43 @@ networks:
     vlan: 500
     subnets:
       cidr: "10.0.50.0/29"
-      trex_clients: "15.0.0.0/16"                      # TRex Port 0 эмулирует этот пул
+      trex_clients: "15.0.0.0/16"                      # [override <- active_stand.json / lab.yml]
+      trex_ip_offset: "0.64.0.0"                       # [override <- active_stand.json / lab.yml]
       jmeter_base: "172.17.0.0/16"                     # /opt/pmi/profiles/jmeter/source_ips.csv
       jmeter_attack: "10.17.0.0/16"                    # /opt/pmi/profiles/jmeter/attack_ips.csv
-    gateway: 
+    gateway:
       addr: "10.0.50.2"
-      label: "SW-EXT-01 [HGE1/0/1, HGE1/0/2]"
+      label: "SW-IEP [Vlan 500]"
   # --- DMZ (Зона установки СрЗИ / DUT) ---
   dmz:
     label: "DMZ Network (Security Perimeter)"
     vlan: 600
     # Транзитная подсеть в DMZ. DUT описывается в методике (test_program*.yaml).
-    subnets: 
+    subnets:
       cidr: "10.0.60.0/29"
-    gateway: 
+    gateway:
       addr: "10.0.60.2"
-      label: "SW-EXT-01 [HGE1/0/3, HGE1/0/4]"
+      label: "SW-IEP [Vlan 600]"
   # --- Внутренний контур (Защищаемый сегмент) ---
   internal:
     label: "Internal Protected Network"
     vlan: 400
-    subnets: 
+    subnets:
       cidr: "10.0.40.0/29" # Пул NGINX и других сервисов
-    gateway: 
+    gateway:
       addr: "10.0.40.2"
-      label: "SW-INT-01 [HGE1/0/49, HGE1/0/50, HGE1/0/51]"
+      label: "SW-IEP [Vlan 400]"
   # --- Серверная ферма (Дополнительные генераторы/сервисы) ---
   server_farm:
     label: "Server Farm"
     vlan: 447
     subnets:
       cidr: "10.0.70.0/29"
-      trex_servers: "47.0.0.0/24"                      # TRex Port 1 эмулирует эти бэкенды
-    gateway: 
+      trex_servers: "47.0.0.0/24"                      # [override <- active_stand.json / lab.yml]
+      trex_ip_offset: "0.64.0.0"                       # [override <- active_stand.json / lab.yml]
+    gateway:
       addr: "10.0.70.1"
-      label: "SW-INT-01 [HGE1/0/52]"
+      label: "SW-IEP [Vlan 447]"
 
 # ==============================================================================
 # 2. УЧАСТНИКИ СТЕНДА (NODES)
@@ -63,11 +79,10 @@ nodes:
   # --- Target (NGINX) ---
   victim:
     label: "NGINX Target"
-    # 🟢 Ссылаемся на сеть, чтобы не дублировать логику
-    network_ref: "internal" 
+    network_ref: "internal"
     net:
       ip: "10.0.40.1"
-      cidr: "10.0.40.0/29" # Можно оставить для bash скриптов, если им нужен префикс
+      cidr: "10.0.40.0/29"
       gw: "10.0.40.2"
       netns: "webserver"
       iface: "ens29f0np0"
@@ -92,23 +107,24 @@ nodes:
     net:
       ip: "127.0.0.1"        # IP для управления (ZMQ)
       netns: null            # Работает в Host OS (DPDK)
-      
-      # 🟢 ПРАВИЛЬНАЯ ПРИВЯЗКА ПОРТОВ:
+      trex_ports: [0, 1]     # [override <- active_stand.json: 1..4 пары]
+      ip_offset: "0.64.0.0"  # [override <- active_stand.json / lab.yml]
+
+      # [override <- active_stand.json: актуальная карта port_0..port_N]
       interfaces:
         port_0:
           role: "client"
-          network_ref: "external"    # Смотрит во внешний VLAN 500
+          network_ref: "external"
           addr: "10.0.50.3"
         port_1:
           role: "server"
-          network_ref: "server_farm" # Смотрит в серверный VLAN 447
+          network_ref: "server_farm"
           addr: "10.0.70.2"
-          
+
     services:
       zmq_async: { port: 4502, protocol: "tcp" }
       zmq_sync:  { port: 4503, protocol: "tcp" }
     proc:
-      # 🟢 1. Определяем процесс STL и вешаем на него якорь &trex_base
       trex-stl: &trex_base
         label: "TRex STL Daemon"
         service_name: "trex-2"
@@ -116,8 +132,7 @@ nodes:
         config: "/etc/trex_cfg_2.yaml"
         cwd: "/opt/trex"
         wrapper: "/opt/pmi/lib/runners/trex_driver.py"
-        
-      # 🟢 2. Распаковываем базу и переопределяем нужные ключи
+
       trex-astf:
         <<: *trex_base
         label: "TRex ASTF Daemon"
@@ -125,8 +140,8 @@ nodes:
 
   # --- ГЕНЕРАТОР L7 (JMeter) ---
   jmeter_node:
-    label: "JMeter L7 Load Generator"    
-    network_ref: "external" # 🟢 Привязываем к внешней сети
+    label: "JMeter L7 Load Generator"
+    network_ref: "external"
     net:
       ip: "10.0.50.4"
       cidr: "10.0.50.0/29"
@@ -146,7 +161,7 @@ nodes:
 
   # --- ТЕЛЕМЕТРИЯ (Observability) ---
   monitor:
-    label: "Monitoring"    
+    label: "Monitoring"
     net:
       ip: "10.207.129.23"
       netns: null
@@ -162,11 +177,11 @@ nodes:
       nginx_http_status_exp:
         port: 8080
         protocol: "http"
-        path: "/nginx_status"    
+        path: "/nginx_status"
       victoria_ui:
         port: 8428
         protocol: "http"
-        path: "/vmui/"      
+        path: "/vmui/"
       victoria_api:
         port: 8428
         protocol: "http"
@@ -176,7 +191,7 @@ nodes:
         label: "VictoriaMetrics"
         bin: "/opt/victoria-metrics-prod"
         config: "/etc/victoriametrics/prometheus.yml"
-        service_name: "victoriametrics"  # Имя systemd сервиса
+        service_name: "victoriametrics"
       exporter:
         label: "Host Metrics Exporter"
         bin: "/usr/local/bin/node_exporter"

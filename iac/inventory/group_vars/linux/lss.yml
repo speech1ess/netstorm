@@ -1,0 +1,89 @@
+---
+# Хостовые параметры генератора (LSS) и профили режимов стенда.
+# Сетевая топология, пулы IP и слоты пар живут в group_vars/all/lab.yml.
+
+# Текущий целевой режим по умолчанию: trex100_jm | trex200_jm | trex300_jm | trex400
+stand_mode: "trex100_jm"
+
+# Флаги TRex (вынесены в переменные, чтобы легко переключать при тестах без --software)
+trex_astf_extra_flags: "--software --tso-disable --lro-disable"
+trex_stl_extra_flags: "--tso-disable --lro-disable"
+trex_cfg_path: "/etc/trex_cfg_2.yaml"
+active_stand_json_path: "/var/lib/netstorm/active_stand.json"
+
+# Изоляция ядер в GRUB на оба сокета (0, 23, 24, 47 остаются под ОС, вебку и мониторинг)
+grub_isolcpus: "1-22,25-46"
+
+# Карта всех 4 ConnectX-5 Ex (по 2 карты на NUMA-ноду)
+nics:
+  card0_n0: { pci_p0: "0000:17:00.0", pci_p1: "0000:17:00.1", if_p0: "ens1f0np0",  if_p1: "ens1f1np1",  numa: 0 }
+  card1_n0: { pci_p0: "0000:31:00.0", pci_p1: "0000:31:00.1", if_p0: "ens5f0np0",  if_p1: "ens5f1np1",  numa: 0 }
+  card2_n1: { pci_p0: "0000:ca:00.0", pci_p1: "0000:ca:00.1", if_p0: "ens25f0np0", if_p1: "ens25f1np1", numa: 1 }
+  card3_n1: { pci_p0: "0000:e3:00.0", pci_p1: "0000:e3:00.1", if_p0: "ens29f0np0", if_p1: "ens29f1np1", numa: 1 }
+
+# Профили режимов стенда (jm_enabled: пара d1/d2 отдана под JMeter + Nginx)
+stand_profiles:
+  trex100_jm:
+    jm_enabled: true
+    hugepages_node0_1g: 64
+    hugepages_node1_1g: 0
+    limit_memory: 65536
+    dp_flows: 30000000
+    bandwidth_gb: 100
+    c: 20
+    master_thread_id: 1
+    latency_thread_id: 2
+    pairs:
+      - { slot: 0, threads: [3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22] }
+
+  trex200_jm:
+    jm_enabled: true
+    hugepages_node0_1g: 64
+    hugepages_node1_1g: 64
+    limit_memory: 65536
+    dp_flows: 20000000
+    bandwidth_gb: 200
+    c: 20
+    master_thread_id: 1
+    latency_thread_id: 2
+    pairs:
+      - { slot: 0, threads: [3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22] }
+      - { slot: 1, threads: [25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44] }
+
+  trex300_jm:
+    jm_enabled: true
+    hugepages_node0_1g: 64
+    hugepages_node1_1g: 64
+    limit_memory: 65536
+    dp_flows: 20000000
+    bandwidth_gb: 300
+    c: 10
+    master_thread_id: 1
+    latency_thread_id: 2
+    pairs:
+      - { slot: 0, threads: [3,4,5,6,7,8,9,10,11,12] }
+      - { slot: 1, threads: [25,26,27,28,29,30,31,32,33,34] }
+      - { slot: 2, threads: [13,14,15,16,17,18,19,20,21,22] }
+
+  trex400:
+    jm_enabled: false
+    hugepages_node0_1g: 64
+    hugepages_node1_1g: 64
+    limit_memory: 65536
+    dp_flows: 20000000
+    bandwidth_gb: 400
+    c: 10
+    master_thread_id: 1
+    latency_thread_id: 2
+    pairs:
+      - { slot: 0, threads: [3,4,5,6,7,8,9,10,11,12] }
+      - { slot: 1, threads: [25,26,27,28,29,30,31,32,33,34] }
+      - { slot: 2, threads: [13,14,15,16,17,18,19,20,21,22] }
+      - { slot: 3, threads: [35,36,37,38,39,40,41,42,43,44] }
+
+# Единые NTP-серверы для всех узлов стенда (генератор, мониторинг и т.д.)
+ntp_servers:
+  - "0.ru.pool.ntp.org"
+  - "1.ru.pool.ntp.org"
+  - "2.ru.pool.ntp.org"
+  - "3.ru.pool.ntp.org"

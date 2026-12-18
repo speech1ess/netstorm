@@ -5,9 +5,16 @@
       - stand_mode in stand_profiles
     fail_msg: "Unknown stand_mode '{{ stand_mode }}'. Valid: {{ stand_profiles.keys() | list }}"
 
-- name: Load active stand profile
+- name: Compute active stand snapshot from lab.yml + lss.yml
+  ansible.builtin.command: python3 {{ playbook_dir }}/scripts/lab_calc.py --for-stand {{ stand_mode }}
+  register: lab_stand_calc
+  changed_when: false
+  check_mode: false
+
+- name: Load active stand profile with resolved slot topology
   ansible.builtin.set_fact:
-    profile: "{{ stand_profiles[stand_mode] }}"
+    active_stand_snapshot: "{{ lab_stand_calc.stdout | from_json }}"
+    profile: "{{ stand_profiles[stand_mode] | combine({'pairs': (lab_stand_calc.stdout | from_json).stand.pairs}) }}"
 
 - name: Render /etc/nginx-interface.conf
   ansible.builtin.template:
@@ -47,7 +54,7 @@
     - node_exporter-attack.service
     - jmeter-netns.service
     - attach-interface@webserver.service
-  when: not profile.l7_enabled
+  when: not profile.jm_enabled
 
 - name: Ensure webserver namespace, Nginx reports and metrics exporters stay active
   ansible.builtin.systemd:
@@ -68,7 +75,7 @@
     - "{{ l7_namespaces.webserver.iface }}"
     - "{{ l7_namespaces.jmeter.iface }}"
   register: l7_nics_in_root
-  when: profile.l7_enabled
+  when: profile.jm_enabled
 
 - name: Stop TRex before moving d1/d2 back to L7 namespaces
   ansible.builtin.systemd:
@@ -79,11 +86,11 @@
     - trex-2.service
   failed_when: false
   when:
-    - profile.l7_enabled
+    - profile.jm_enabled
     - (l7_nics_in_root.results | default([]) | selectattr('stat', 'defined') | selectattr('stat.exists', 'equalto', true) | list | length) > 0
   notify: reload trex stack
 
-- name: Ensure L7 interfaces and JMeter services are active when l7_enabled
+- name: Ensure L7 interfaces and JMeter services are active when jm_enabled
   ansible.builtin.systemd:
     name: "{{ item }}"
     state: started
@@ -93,7 +100,7 @@
     - jmeter-netns.service
     - node_exporter-attack.service
     - attacker-expose.service
-  when: profile.l7_enabled
+  when: profile.jm_enabled
 
 - name: Ensure active TRex physical interfaces have no Linux IPv4 addresses
   ansible.builtin.shell: |
@@ -145,6 +152,18 @@
     - trex-2-astf.service
     - trex-2.service
   notify: reload trex stack
+
+- name: Ensure /var/lib/netstorm directory exists
+  ansible.builtin.file:
+    path: "{{ active_stand_json_path | dirname }}"
+    state: directory
+    mode: "0755"
+
+- name: Write runtime active_stand.json snapshot (consumed by SharedConfig)
+  ansible.builtin.copy:
+    dest: "{{ active_stand_json_path }}"
+    content: "{{ active_stand_snapshot | to_nice_json(indent=2) }}\n"
+    mode: "0644"
 
 - name: Record active stand_mode marker
   ansible.builtin.copy:

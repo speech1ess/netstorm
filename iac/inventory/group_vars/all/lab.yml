@@ -1,0 +1,57 @@
+---
+# ==============================================================================
+# ЕДИНЫЙ ИСТОЧНИК ПРАВДЫ (SSOT): СЕТЕВАЯ ТОПОЛОГИЯ СТЕНДА NETSTORM
+# Виден и генератору (04_lss / 02_nic_mellanox / 05_telemetry), и свитчу (09_netops).
+# ==============================================================================
+
+# --- Пулы эмуляции трафика (переопределяются здесь в одном месте) ---
+# ВАЖНО: суперсети клиента и сервера должны иметь одинаковую маску (по умолчанию /8),
+# т.к. ASTFIPGenGlobal(ip_offset=...) задаёт общий шаг сдвига между парами (dual_if).
+# При смене суперсетей 09_netops пересчитает 4 слота (/10) на SW-IEP, а 04_lss — active_stand.json.
+lab_pools:
+  trex_client_supernet: "15.0.0.0/8"     # Делится на 4 слота (/10) по парам 0..3
+  trex_server_supernet: "47.0.0.0/8"     # Делится на 4 слота (/10) по парам 0..3
+  trex_client_pair_prefix: 16            # Размер клиентского пула на 1 пару (внутри слота /10)
+  trex_server_pair_prefix: 24            # Размер серверного пула на 1 пару (внутри слота /10)
+  trex_ip_offset: "auto"                 # "auto" = шаг слота (0.64.0.0 для /8), либо явный IPv4 offset
+  jmeter_base: "172.17.0.0/16"
+  jmeter_attack: "10.17.0.0/16"
+
+# --- Транзитные VLAN и шлюзы SW-IEP ---
+lab_vlans:
+  external:    { vlan: 500, cidr: "10.0.50.0/29", gw: "10.0.50.2", gw_label: "SW-IEP [Vlan 500]" }
+  dmz:         { vlan: 600, cidr: "10.0.60.0/29", gw: "10.0.60.2", gw_label: "SW-IEP [Vlan 600]" }
+  internal:    { vlan: 400, cidr: "10.0.40.0/29", gw: "10.0.40.2", gw_label: "SW-IEP [Vlan 400]" }
+  server_farm: { vlan: 447, cidr: "10.0.70.0/29", gw: "10.0.70.1", gw_label: "SW-IEP [Vlan 447]" }
+
+# --- Физическая карта 8 портов ConnectX-5 (L1/ifalias на LSS + access-порты на SW-IEP) ---
+nic_ports:
+  - { chassis: "b1", iface: "ens1f0np0",  pci: "0000:17:00.0", netns: "root",           switch_port: "SW-IEP:hu1/0/21", sw_if: "HundredGigabitEthernet1/0/21", sw_desc: "lss-b1-trex-server", sw_access_vlan: 447, sw_fec: "cl91", autoneg: "off", speed: 100000, fec: "rs" }
+  - { chassis: "b2", iface: "ens1f1np1",  pci: "0000:17:00.1", netns: "root",           switch_port: "SW-IEP:hu1/0/24", sw_if: "HundredGigabitEthernet1/0/24", sw_desc: "lss-b2-trex-client", sw_access_vlan: 500, autoneg: "off", speed: 100000, fec: "off" }
+  - { chassis: "c1", iface: "ens5f0np0",  pci: "0000:31:00.0", netns: "root",           switch_port: "SW-IEP:hu1/0/25", sw_if: "HundredGigabitEthernet1/0/25", sw_desc: "lss-c1-trex-server", sw_access_vlan: 447 }
+  - { chassis: "c2", iface: "ens5f1np1",  pci: "0000:31:00.1", netns: "root",           switch_port: "SW-IEP:hu1/0/26", sw_if: "HundredGigabitEthernet1/0/26", sw_desc: "lss-c2-trex-client", sw_access_vlan: 500 }
+  - { chassis: "a1", iface: "ens25f0np0", pci: "0000:ca:00.0", netns: "root",           switch_port: "SW-IEP:hu1/0/23", sw_if: "HundredGigabitEthernet1/0/23", sw_desc: "lss-a1-trex-server", sw_access_vlan: 447, sw_fec: "cl91", autoneg: "off", speed: 100000, fec: "rs" }
+  - { chassis: "a2", iface: "ens25f1np1", pci: "0000:ca:00.1", netns: "root",           switch_port: "SW-IEP:hu1/0/22", sw_if: "HundredGigabitEthernet1/0/22", sw_desc: "lss-a2-trex-client", sw_access_vlan: 500, sw_fec: "cl91", autoneg: "off", speed: 100000, fec: "rs" }
+  - { chassis: "d1", iface: "ens29f0np0", pci: "0000:e3:00.0", netns: "webserver",      switch_port: "SW-IEP:hu1/0/3",  sw_if: "HundredGigabitEthernet1/0/3",  sw_desc: "lss-d1-nginx",       sw_access_vlan: 400 }
+  - { chassis: "d2", iface: "ens29f1np1", pci: "0000:e3:00.1", netns: "vlan500-jmeter", switch_port: "SW-IEP:hu1/0/4",  sw_if: "HundredGigabitEthernet1/0/4",  sw_desc: "lss-d2-jmeter",      sw_access_vlan: 500 }
+
+# --- 4 физические пары TRex (слоты 0..3 -> маршруты /10 на SW-IEP и dual_if в TRex) ---
+lab_trex_slots:
+  - { slot: 0, name: "c", socket: 0, if0: "0000:31:00.1", if1: "0000:31:00.0", ip0: "10.0.50.3", gw0: "10.0.50.2", net0: "external", ip1: "10.0.70.2", gw1: "10.0.70.1", net1: "server_farm" }
+  - { slot: 1, name: "a", socket: 1, if0: "0000:ca:00.1", if1: "0000:ca:00.0", ip0: "10.0.50.5", gw0: "10.0.50.2", net0: "external", ip1: "10.0.70.3", gw1: "10.0.70.1", net1: "server_farm" }
+  - { slot: 2, name: "b", socket: 0, if0: "0000:17:00.1", if1: "0000:17:00.0", ip0: "10.0.50.6", gw0: "10.0.50.2", net0: "external", ip1: "10.0.70.4", gw1: "10.0.70.1", net1: "server_farm" }
+  - { slot: 3, name: "d", socket: 1, if0: "0000:e3:00.1", if1: "0000:e3:00.0", ip0: "10.0.50.4", gw0: "10.0.50.2", net0: "external", ip1: "10.0.40.1", gw1: "10.0.40.2", net1: "internal" }
+
+# --- Настройки L7-неймспейсов на паре d (card3_n1, 0000:e3:00) при jm_enabled: true ---
+l7_namespaces:
+  webserver:
+    ns: "webserver"
+    iface: "ens29f0np0"
+    address: "10.0.40.1/29"
+    broadcast: "10.0.40.7"
+    gateway: "10.0.40.2"
+  jmeter:
+    ns: "vlan500-jmeter"
+    iface: "ens29f1np1"
+    address: "10.0.50.4/29"
+    gateway: "10.0.50.2"

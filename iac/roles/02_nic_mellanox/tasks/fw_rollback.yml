@@ -9,7 +9,7 @@
 
 - name: Determine whether L7 namespaces are enabled in current stand_mode
   set_fact:
-    nic_l7_enabled: "{{ stand_profiles[stand_mode].l7_enabled | default(true) }}"
+    nic_l7_enabled: "{{ stand_profiles[stand_mode].jm_enabled | default(true) }}"
   tags: [nic_fw_rollback, never]
 
 - name: Verify per-card backup firmware files exist

@@ -548,7 +548,9 @@ class TRexDriver:
             astf_mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(astf_mod)
             
-            Log.info(f"Registering ASTF Profile: {os.path.basename(self.profile_path)}")
+            if 'ip_offset' not in self.tunables:
+                self.tunables['ip_offset'] = SharedConfig.get('nodes.trex_node.net.ip_offset', '1.0.0.0')
+            Log.info(f"Registering ASTF Profile: {os.path.basename(self.profile_path)} (ports={self.ports}, ip_offset={self.tunables.get('ip_offset')})")
             profile = astf_mod.register(tunables=self.tunables)
             
             c.load_profile(profile)

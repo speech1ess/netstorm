@@ -12,6 +12,16 @@
     - "{{ role_path }}/vars/base.yml"
     - "{{ role_path }}/vars/duts/{{ dut_profile }}.yml"
 
+- name: Compute generator ports and /10 routes from group_vars/all/lab.yml
+  ansible.builtin.command: python3 {{ playbook_dir }}/scripts/lab_calc.py --for-netops
+  register: lab_netops_calc
+  changed_when: false
+  check_mode: false
+
+- name: Merge computed topology into sw_iep_base
+  ansible.builtin.set_fact:
+    sw_iep_base: "{{ sw_iep_base | combine(lab_netops_calc.stdout | from_json) }}"
+
 - name: Block applying draft DUT profile
   ansible.builtin.assert:
     that:

@@ -1,7 +1,7 @@
 ---
 - name: Determine whether L7 namespaces are enabled in current stand_mode
   ansible.builtin.set_fact:
-    mon_l7_enabled: "{{ stand_profiles[stand_mode].l7_enabled | default(true) }}"
+    mon_l7_enabled: "{{ stand_profiles[stand_mode].jm_enabled | default(true) }}"
 
 - name: Deploy /etc/process-exporter.yaml
   ansible.builtin.copy:

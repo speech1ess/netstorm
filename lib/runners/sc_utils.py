@@ -132,6 +132,10 @@ def build_cmd(tool, profile, duration, mult, tput, threads, log_name_base, actor
             return cmd
 
         elif tool == 'jmeter':
+            if not SharedConfig.get('stand.jm_enabled', True):
+                cur_mode = SharedConfig.get('stand.mode', 'unknown')
+                Log.error(f"⛔ [sc_utils]: JMeter/Nginx отключены в режиме '{cur_mode}' (jm_enabled=false). Переключите стенд в trex100_jm/trex200_jm/trex300_jm.")
+                return None
             # (JMeter пока не трогаем, просто добавим чтение из конфига по аналогии, если он там есть)
             jmeter_proc = nodes_config.get('jmeter_node', {}).get('proc', {}).get('bin', {}) # Зависит от того, где он у тебя в yaml
             script = jmeter_proc.get('wrapper', os.path.join(lib_dir, 'runners', 'jmeter_driver.py'))
@@ -427,7 +431,7 @@ def dump_session_meta(session_dir: str, active_config: dict) -> None:
         # Формируем строгий DTO
         meta_payload = {
             "description": program_conf.get('description', 'Auto-generated load test'),
-            "dut_label": dut_conf.get('label', 'Unknown DUT'),
+            "dut_label": (f"{dut_conf.get('label', 'Unknown DUT')} [{stand_mode}]" if (sw_calib is True and stand_mode != "unknown" and "[" not in str(dut_conf.get('label', ''))) else dut_conf.get('label', 'Unknown DUT')),
             "dut_type": dut_conf.get('type', 'Unknown'),
             # Берем лимиты или ставим безопасные дефолты
             "thresholds": dut_conf.get('thresholds') or dut_conf.get('tresholds') or {'warn': 0.05, 'fatal': 0.1},
