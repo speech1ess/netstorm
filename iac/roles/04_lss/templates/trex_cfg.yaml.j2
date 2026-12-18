@@ -17,7 +17,7 @@
 {% endfor %}
 
   stack: linux_based
-  memory: {dp_flows: {{ profile.dp_flows }}}
+  memory: {dp_flows: {{ trex_dp_flows | default(profile.dp_flows, true) }}}
   bandwidth_gb: {{ profile.bandwidth_gb }}
 
   c: {{ profile.c }}

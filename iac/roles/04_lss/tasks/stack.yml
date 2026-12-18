@@ -27,3 +27,12 @@
   loop: "{{ bin_stats.results }}"
   loop_control:
     label: "{{ item.item }}"
+
+- name: Ensure TRex and JMeter profile symlinks point to /opt/pmi/profiles
+  ansible.builtin.file:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    state: link
+  loop:
+    - { src: "/opt/pmi/profiles/trex", dest: "/opt/trex/profiles" }
+    - { src: "/opt/pmi/profiles/jmeter", dest: "/opt/jmeter/profiles" }

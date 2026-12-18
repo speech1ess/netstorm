@@ -15,6 +15,7 @@ backup_sources:
   - "/opt/pmi/bin"
   - "/opt/pmi/web"
   - "/opt/pmi/lib"
+  - "/opt/pmi/profiles"
   - "/opt/pmi/data/scheduler.db"
   - "/var/lib/netstorm-netops/raw"
   - "/home/ansible/.ssh"

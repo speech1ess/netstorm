@@ -14,7 +14,16 @@
                 <span class="w-2 h-2 rounded-full bg-amber-400"></span> MOCK
             </span>
             <div id="net-sw-badges" class="flex flex-wrap items-center gap-1.5"></div>
-            <span id="net-stand-mode" class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded bg-zinc-900 text-sky-300 border border-zinc-700/80">mode: —</span>
+            <details id="net-stand-mode-menu" class="relative">
+                <summary id="net-stand-mode-btn" class="list-none cursor-pointer text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded bg-zinc-900 text-sky-300 border border-sky-800/80 hover:border-sky-500 transition flex items-center gap-1.5 select-none" title="Режим генератора LSS (нажмите для переключения)">
+                    <span id="net-stand-mode">mode: —</span>
+                    <span class="text-[8px] opacity-70">▼</span>
+                </summary>
+                <div id="net-stand-mode-dropdown" class="absolute left-0 mt-2 w-72 bg-[#0d0d0d] border border-zinc-700 rounded-lg shadow-xl py-1.5 z-30 flex flex-col">
+                    <div class="px-3 py-1.5 text-[10px] text-zinc-500 uppercase tracking-widest border-b border-zinc-800/80">Режим генератора (LSS)</div>
+                    <div id="net-stand-mode-options" class="flex flex-col py-1"></div>
+                </div>
+            </details>
             <span id="net-updated-at" class="text-[11px] text-zinc-500 hidden xl:inline">Обновлено: —</span>
         </div>
 

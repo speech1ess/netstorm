@@ -191,7 +191,7 @@
                 {% set is_cal = (is_dut_page and active_dut_key == 'calibration') %}
                 <a href="{{ 'index.html' if is_cal else 'dut_calibration.html' }}"
                 class="cal-btn{{ ' active' if is_cal else '' }}"
-                title="{{ 'Вернуться ко всем тестам' if is_cal else 'Калибровочные прогоны стенда (Direct Link)' }}">
+                title="{{ 'Вернуться ко всем тестам' if is_cal else 'Калибровочные прогоны стенда (по режимам стенда)' }}">
                     ⚡ Calibration <span class="ns-chip-count">{{ dut_counts['calibration'] }}</span>
                 </a>
             {% endif %}

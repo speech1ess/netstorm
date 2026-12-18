@@ -9,6 +9,10 @@ const NetworkTab = (() => {
     let occFilter = 'all';
     let searchQuery = '';
     let selectedVlan = null;
+    let standModesCache = [];
+    let standModeBusy = false;
+    let standPollTimer = null;
+    let activeStandMode = null;
 
     const esc = (v) => String(v ?? '')
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -46,6 +50,7 @@ const NetworkTab = (() => {
             }
             populateVrfFilter();
             renderAll();
+            loadStandModes();
         } catch (err) {
             console.error('NetworkTab load error:', err);
         }
@@ -157,7 +162,10 @@ const NetworkTab = (() => {
         }
 
         const sm = document.getElementById('net-stand-mode');
-        if (sm) sm.textContent = 'mode: ' + ((state.meta && state.meta.active_stand_mode) || '—');
+        if (sm && !standModeBusy) {
+            const curM = activeStandMode || (state.meta && state.meta.active_stand_mode) || '—';
+            sm.textContent = 'LSS: ' + curM;
+        }
         const upd = document.getElementById('net-updated-at');
         if (upd) upd.textContent = 'Снимок: ' + ((state.meta && state.meta.generated_at) || '—');
 
@@ -506,9 +514,139 @@ const NetworkTab = (() => {
         </div>`).join('') || '<div class="bg-[#0a0a0a] border border-zinc-800 rounded-lg p-6 text-center text-zinc-500 text-[11px]">Расхождений и алертов нет</div>';
     }
 
+    function renderStandModeButton(modeName, busyLabel) {
+        const btn = document.getElementById('net-stand-mode-btn');
+        const lbl = document.getElementById('net-stand-mode');
+        if (!btn || !lbl) return;
+        if (busyLabel) {
+            lbl.textContent = busyLabel;
+            btn.className = 'list-none cursor-wait text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded bg-amber-950/70 text-amber-300 border border-amber-500 transition flex items-center gap-1.5 select-none';
+            return;
+        }
+        const m = modeName || activeStandMode || '—';
+        lbl.textContent = 'LSS: ' + m;
+        const prof = standModesCache.find(x => x.name === m);
+        const noJm = prof && !prof.jm_enabled;
+        btn.className = noJm
+            ? 'list-none cursor-pointer text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded bg-violet-950/60 text-violet-300 border border-violet-600/80 hover:border-violet-400 transition flex items-center gap-1.5 select-none'
+            : 'list-none cursor-pointer text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded bg-zinc-900 text-sky-300 border border-sky-800/80 hover:border-sky-500 transition flex items-center gap-1.5 select-none';
+    }
+
+    function renderStandModeOptions(modes, currentMode) {
+        const box = document.getElementById('net-stand-mode-options');
+        if (!box) return;
+        if (!Array.isArray(modes) || !modes.length) {
+            box.innerHTML = '<div class="px-3 py-2 text-[11px] text-zinc-500">Профили lss.yml не найдены</div>';
+            return;
+        }
+        box.innerHTML = modes.map(m => {
+            const isCur = m.name === currentMode;
+            const badge = m.jm_enabled
+                ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-sky-950/60 text-sky-300 border border-sky-800/70">+JM</span>'
+                : '<span class="text-[9px] px-1.5 py-0.5 rounded bg-violet-950/60 text-violet-300 border border-violet-800/70">NO JM</span>';
+            return `<button type="button" onclick="NetworkTab.switchStandMode('${esc(m.name)}')" class="w-full text-left px-3 py-1.5 hover:bg-zinc-800 transition flex flex-col ${isCur ? 'bg-sky-950/35' : ''}">
+                <div class="flex items-center justify-between gap-2 text-[11px] font-bold ${isCur ? 'text-sky-300' : 'text-zinc-200'}">
+                    <span>⚡ ${esc(m.name)}</span>
+                    <span class="flex items-center gap-1.5">${badge}${isCur ? '<span class="text-[9px] uppercase text-green-400">активен</span>' : ''}</span>
+                </div>
+                <span class="text-[10px] text-zinc-400 truncate mt-0.5">${esc(m.description || '')}</span>
+            </button>`;
+        }).join('');
+    }
+
+    async function loadStandModes() {
+        try {
+            const r = await fetch('/api/network/stand-modes');
+            if (!r.ok) return;
+            const d = await r.json();
+            standModesCache = d.modes || [];
+            activeStandMode = d.active_mode || activeStandMode;
+            renderStandModeOptions(standModesCache, activeStandMode);
+            if (d.busy) {
+                standModeBusy = true;
+                renderStandModeButton(activeStandMode, '⏳ ' + String(d.active_target || 'SWITCH').toUpperCase() + '...');
+                startStandSwitchPoll();
+            } else {
+                standModeBusy = false;
+                renderStandModeButton(activeStandMode);
+            }
+        } catch (e) {
+            console.warn('loadStandModes failed:', e);
+        }
+    }
+
+    function startStandSwitchPoll() {
+        if (standPollTimer) clearInterval(standPollTimer);
+        standPollTimer = setInterval(async () => {
+            try {
+                const r = await fetch('/api/network/stand-mode/status');
+                if (!r.ok) return;
+                const st = await r.json();
+                if (!st.running) {
+                    clearInterval(standPollTimer);
+                    standPollTimer = null;
+                    standModeBusy = false;
+                    activeStandMode = st.active_mode || activeStandMode;
+                    await load();
+                    if (st.ok === false) {
+                        alert(`Ошибка переключения режима LSS (${st.target}): ${st.error || 'unknown'}\n\n${st.output_tail || ''}`);
+                    }
+                }
+            } catch (e) {
+                console.warn('poll stand-mode status failed:', e);
+            }
+        }, 2000);
+    }
+
+    async function switchStandMode(modeName) {
+        const menu = document.getElementById('net-stand-mode-menu');
+        if (menu) menu.removeAttribute('open');
+        if (standModeBusy) return;
+
+        const killBtn = document.getElementById('kill-btn');
+        if (killBtn && !killBtn.classList.contains('hidden')) {
+            alert('Идёт активный тест — остановите его перед переключением режима генератора.');
+            return;
+        }
+
+        const prof = standModesCache.find(x => x.name === modeName);
+        if (modeName === activeStandMode) {
+            if (!confirm(`Режим "${modeName}" уже активен. Переприменить конфигурацию LSS принудительно?`)) return;
+        } else {
+            const warn = (prof && !prof.jm_enabled)
+                ? '\n\n⚠️ В этом режиме пара d1/d2 отдаётся TRex — JMeter и Nginx будут остановлены.'
+                : '';
+            const desc = prof?.description ? `\n${prof.description}` : '';
+            if (!confirm(`Переключить генератор LSS в режим "${modeName}"?${desc}${warn}`)) return;
+        }
+
+        standModeBusy = true;
+        renderStandModeButton(activeStandMode, '⏳ ' + modeName.toUpperCase() + '...');
+        try {
+            const r = await fetch('/api/network/stand-mode', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode: modeName }),
+            });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) {
+                standModeBusy = false;
+                renderStandModeButton(activeStandMode);
+                alert(d.detail || d.message || `Ошибка переключения LSS (HTTP ${r.status})`);
+                return;
+            }
+            startStandSwitchPoll();
+        } catch (e) {
+            standModeBusy = false;
+            renderStandModeButton(activeStandMode);
+            alert(`Сетевая ошибка при переключении LSS: ${e}`);
+        }
+    }
+
     return {
         init, load, refresh, onSearch,
         setSwitch, setQuickFilter, setScopeFilter, setOccFilter,
-        setSubTab, selectPort, closeDrawer, selectVlan, renderRoutes
+        setSubTab, selectPort, closeDrawer, selectVlan, renderRoutes,
+        switchStandMode
     };
 })();

@@ -564,3 +564,163 @@ async def get_netops_profile_status():
     with _NETOPS_SWITCH_LOCK:
         st = dict(_NETOPS_SWITCH_STATE)
     return {**st, **meta}
+
+
+# ==============================================================================
+# ПЕРЕКЛЮЧЕНИЕ РЕЖИМА ГЕНЕРАТОРА LSS (stand_mode: trex100_jm .. trex400)
+# ==============================================================================
+_LSS_YML_PATH = Path("/opt/pmi/iac/inventory/group_vars/linux/lss.yml")
+_STAND_MODE_FILE = Path("/etc/netstorm-mode")
+_LSS_DEPLOY_PLAYBOOK = "/opt/pmi/iac/deploy_all.yml"
+_NETOPS_PARSE_SCRIPT = "/opt/pmi/iac/scripts/netops_parse.py"
+_STAND_SWITCH_LOCK = threading.Lock()
+_STAND_SWITCH_STATE = {
+    "running": False,
+    "target": None,
+    "ok": None,
+    "error": None,
+    "started_at": None,
+    "finished_at": None,
+    "output_tail": "",
+}
+
+
+class StandModeReq(BaseModel):
+    mode: str
+
+
+def _read_stand_mode() -> str:
+    try:
+        if _STAND_MODE_FILE.is_file():
+            val = _STAND_MODE_FILE.read_text(encoding="utf-8").strip()
+            if val:
+                return val
+    except Exception:
+        pass
+    return "unknown"
+
+
+def _list_stand_modes() -> list:
+    items = []
+    if not _LSS_YML_PATH.is_file():
+        return items
+    try:
+        raw = yaml.safe_load(_LSS_YML_PATH.read_text(encoding="utf-8")) or {}
+        profiles = raw.get("stand_profiles") or {}
+        for name, cfg in profiles.items():
+            pairs = cfg.get("pairs") or []
+            bw = int(cfg.get("bandwidth_gb") or len(pairs) * 100)
+            jm = bool(cfg.get("jm_enabled", True))
+            dp_flows = int(raw.get("trex_dp_flows") or cfg.get("dp_flows") or 0)
+            jm_txt = "+ JMeter/Nginx" if jm else "без JMeter/Nginx (d1/d2 -> TRex)"
+            items.append({
+                "name": str(name),
+                "bandwidth_gb": bw,
+                "pairs_count": len(pairs),
+                "jm_enabled": jm,
+                "dp_flows": dp_flows,
+                "description": f"{bw}G · {len(pairs)} пар(ы) TRex · {jm_txt}",
+            })
+    except Exception:
+        pass
+    items.sort(key=lambda x: (x["bandwidth_gb"], x["name"]))
+    return items
+
+
+def _run_stand_mode_worker(mode: str) -> None:
+    try:
+        cmd = [
+            "sudo", "-H", "-u", "ansible",
+            "env", "ANSIBLE_CONFIG=/opt/pmi/iac/ansible.cfg",
+            "/usr/bin/ansible-playbook", _LSS_DEPLOY_PLAYBOOK,
+            "--limit", "netstorm-lss",
+            "--tags", "stand_mode",
+            "-e", f"stand_mode={mode}",
+        ]
+        res = subprocess.run(
+            cmd, cwd="/opt/pmi/iac", capture_output=True, text=True, timeout=180
+        )
+        out = ((res.stdout or "") + "\n" + (res.stderr or "")).strip()
+        tail = "\n".join(out.splitlines()[-15:])
+        if res.returncode == 0:
+            # Быстро обновляем state.json из локальных raw-дампов + нового /etc/netstorm-mode
+            subprocess.run(
+                ["sudo", "-H", "-u", "ansible", "/usr/bin/python3", _NETOPS_PARSE_SCRIPT],
+                cwd="/opt/pmi/iac", capture_output=True, text=True, timeout=30
+            )
+            with _STAND_SWITCH_LOCK:
+                _STAND_SWITCH_STATE.update({
+                    "running": False,
+                    "ok": True,
+                    "error": None,
+                    "finished_at": datetime.now().isoformat(timespec="seconds"),
+                    "output_tail": tail,
+                })
+        else:
+            with _STAND_SWITCH_LOCK:
+                _STAND_SWITCH_STATE.update({
+                    "running": False,
+                    "ok": False,
+                    "error": f"ansible-playbook exited with code {res.returncode}",
+                    "finished_at": datetime.now().isoformat(timespec="seconds"),
+                    "output_tail": tail,
+                })
+    except Exception as exc:
+        with _STAND_SWITCH_LOCK:
+            _STAND_SWITCH_STATE.update({
+                "running": False,
+                "ok": False,
+                "error": str(exc),
+                "finished_at": datetime.now().isoformat(timespec="seconds"),
+            })
+
+
+@router.get("/stand-modes")
+async def get_stand_modes():
+    with _STAND_SWITCH_LOCK:
+        st = dict(_STAND_SWITCH_STATE)
+    return {
+        "active_mode": _read_stand_mode(),
+        "busy": st["running"],
+        "active_target": st["target"] if st["running"] else None,
+        "modes": _list_stand_modes(),
+    }
+
+
+@router.post("/stand-mode")
+async def apply_stand_mode(req: StandModeReq):
+    mode = (req.mode or "").strip()
+    if not _re.match(r"^[a-zA-Z0-9_-]+$", mode):
+        raise HTTPException(status_code=400, detail="Некорректное имя режима LSS.")
+    modes = {m["name"]: m for m in _list_stand_modes()}
+    if mode not in modes:
+        raise HTTPException(status_code=404, detail=f"Режим '{mode}' не найден в lss.yml.")
+    if _is_test_session_active():
+        raise HTTPException(status_code=409, detail="Идёт активный тест — остановите его перед переключением режима генератора.")
+    with _NETOPS_SWITCH_LOCK:
+        if _NETOPS_SWITCH_STATE["running"]:
+            raise HTTPException(status_code=409, detail="Сейчас выполняется переключение коммутатора (NetOps) — дождитесь завершения.")
+
+    with _STAND_SWITCH_LOCK:
+        if _STAND_SWITCH_STATE["running"]:
+            raise HTTPException(status_code=409, detail=f"Уже выполняется переключение LSS на '{_STAND_SWITCH_STATE['target']}'.")
+        _STAND_SWITCH_STATE.update({
+            "running": True,
+            "target": mode,
+            "ok": None,
+            "error": None,
+            "started_at": datetime.now().isoformat(timespec="seconds"),
+            "finished_at": None,
+            "output_tail": "",
+        })
+
+    t = threading.Thread(target=_run_stand_mode_worker, args=(mode,), daemon=True)
+    t.start()
+    return {"ok": True, "status": "started", "target": mode}
+
+
+@router.get("/stand-mode/status")
+async def get_stand_mode_status():
+    with _STAND_SWITCH_LOCK:
+        st = dict(_STAND_SWITCH_STATE)
+    return {**st, "active_mode": _read_stand_mode()}

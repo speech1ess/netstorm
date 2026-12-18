@@ -48,7 +48,10 @@ def parse_dir_datetime(dir_name):
 
 def normalize_dut_name(raw_name):
     if not raw_name: return None, None, None
-    if 'Calibration run' in raw_name: return '--=Calibration run=--', 'calibration', 'Direct Link'
+    if 'Calibration run' in raw_name:
+        m_cal = re.search(r'\[(.+?)\]\s*$', raw_name.strip())
+        cal_mode = m_cal.group(1).strip() if m_cal else 'trex100_jm'
+        return '--=Calibration run=--', 'calibration', cal_mode
     match = re.match(r'^(.+?)\s+\((.+?)\)\s+\[(.+?)\]$', raw_name.strip())
     if not match: return None, None, None
     

@@ -65,9 +65,10 @@ iac/**/*.retry
 iac/configs/switches/*.cfg
 
 # 10. Runtime DB (scheduler)
-data/
+/data/
 
 .runtime_timer.json
 results/index.html
 iac/configs/switches/*.orig
 config/test_program_ngfw_iep.yaml
+!profiles/jmeter/data/uris.csv
