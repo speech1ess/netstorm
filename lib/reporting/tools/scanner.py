@@ -247,13 +247,13 @@ def extract_run_info(res_path, log_path, dir_name, has_report, master_log_name=N
 
         is_ndr = bool(scen_id and 'NDR' in scen_id)
         has_ndr_cert = (
-            "Certificate of Performance" in html
+            ("Certificate of Performance" in html or "Calibration Certificate" in html)
             or "Validated Non-Drop Rate" in html
         )
         # Убираем CSS/JS, чтобы классы вроде .badge-fail не давали ложных срабатываний
         html_visible = re.sub(r'<(?:style|script)[^>]*>.*?</(?:style|script)>', ' ', html, flags=re.IGNORECASE | re.DOTALL)
 
-        if "Certificate of Performance" in html or "Certificate of Stability" in html or "Certificate of Stress Resiliency" in html:
+        if ("Certificate of Performance" in html or "Calibration Certificate" in html) or "Certificate of Stability" in html or "Certificate of Stress Resiliency" in html:
             info['status_icon'], info['status_text'], info['is_success'] = '🟢', 'Verified PASS', True
         elif "LIMIT FOUND" in html:
             info['status_icon'], info['status_text'], info['is_success'] = '🟢', 'Limit Found', True

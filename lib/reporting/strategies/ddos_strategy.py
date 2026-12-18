@@ -100,7 +100,7 @@ class DDoSReportStrategy(BaseReportStrategy):
 
         return data
 
-    def render_html(self, data):
+    def build_render_context(self, data, skip_dut_health=False):
         Log.info(f"[{self.__class__.__name__}] Generating HTML via Jinja2 Template...")
 
         session_meta = self._load_session_meta()
@@ -167,7 +167,7 @@ class DDoSReportStrategy(BaseReportStrategy):
                 pass
 
         # Опциональные графики VictoriaMetrics / Zabbix (тихо пропускаются, если данных нет)
-        chart_html = self._build_telemetry_charts_html(data)
+        chart_html = self._build_telemetry_charts_html(data, include_zabbix=not skip_dut_health)
 
         eval_meta = data.get('eval_meta', {})
         if eval_meta.get('baseline_rps_count', 0) > 0:
@@ -193,10 +193,7 @@ class DDoSReportStrategy(BaseReportStrategy):
             fancy_title = base_title
             fancy_subtitle = base_subtitle
 
-        env = self._get_jinja_env()
-        template = env.get_template('ddos_report.html')
-
-        return template.render(
+        ctx = dict(
             session_id=self.session_id,
             title_html=fancy_title,
             subtitle_html=fancy_subtitle,
@@ -213,6 +210,18 @@ class DDoSReportStrategy(BaseReportStrategy):
             log_content=self._read_and_clean_session_log(self.session_log_path),
             gen_date=datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         )
+        ctx.update({
+            'clean_title': META_TAG_PATTERN.sub('', str(base_title)).strip(),
+            'clean_subtitle': META_TAG_PATTERN.sub('', str(base_subtitle)).strip(),
+            'strategy_kind': 'Anti-DDoS',
+        })
+        return ctx
+
+    def render_html(self, data):
+        ctx = self.build_render_context(data, skip_dut_health=False)
+        env = self._get_jinja_env()
+        template = env.get_template('ddos_report.html')
+        return template.render(**ctx)
 
     # =========================================================================
     # INTERNAL HELPERS

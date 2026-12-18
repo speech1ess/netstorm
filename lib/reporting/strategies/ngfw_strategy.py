@@ -382,7 +382,7 @@ class NGFWReportStrategy(BaseReportStrategy):
                         
         return ev
 
-    def render_html(self, data):
+    def build_render_context(self, data, skip_dut_health=False):
         Log.info(f"[{self.__class__.__name__}] Generating HTML via Jinja2 Template...")
 
         base_title, base_subtitle = self._format_session_label(data.get('label', ''), data)
@@ -619,7 +619,7 @@ class NGFWReportStrategy(BaseReportStrategy):
             builder = ChartDataBuilder(vm_url=vm_url, zabbix_url=zb_url, zabbix_token=zb_token)
             tp_data = builder.build_throughput_chart(self.session_id, start_ts, end_ts)
             fs_data = builder.build_flow_state_chart(self.session_id, start_ts, end_ts)
-            zb_data = builder.build_target_health_chart(zb_tag, "system.cpu.util", "system.ram.util", start_ts, end_ts)
+            zb_data = {} if skip_dut_health else builder.build_target_health_chart(zb_tag, "system.cpu.util", "system.ram.util", start_ts, end_ts)
             
             chart_html = []
             if tp_data["time"] or fs_data["time"]:
@@ -719,11 +719,7 @@ class NGFWReportStrategy(BaseReportStrategy):
             knee_x = ""
             peak_val_str = ""
 
-        template_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'templates')
-        env = Environment(loader=FileSystemLoader(template_dir))
-        template = env.get_template('ngfw_report.html')
-
-        return template.render(
+        ctx = dict(
             session_id=self.session_id, 
             title_html=fancy_title, 
             subtitle_html=fancy_subtitle,
@@ -780,3 +776,22 @@ class NGFWReportStrategy(BaseReportStrategy):
             
             gen_date=datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         )
+        ctx.update({
+            'is_cc_test': is_cc_test,
+            'is_cps_test': is_cps_test,
+            'is_pfr_test': is_pfr_test,
+            'clean_title': clean_title,
+            'clean_subtitle': clean_subtitle,
+            'peak_str': peak_str,
+            'max_pass_bps': max_pass_bps,
+            'max_tx_pps': max_tx_pps,
+            'strategy_kind': 'NGFW',
+        })
+        return ctx
+
+    def render_html(self, data):
+        ctx = self.build_render_context(data, skip_dut_health=False)
+        template_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'templates')
+        env = Environment(loader=FileSystemLoader(template_dir))
+        template = env.get_template('ngfw_report.html')
+        return template.render(**ctx)

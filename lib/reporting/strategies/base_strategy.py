@@ -273,7 +273,7 @@ class BaseReportStrategy(abc.ABC):
         except Exception:
             return "~"
 
-    def _build_telemetry_charts_html(self, data):
+    def _build_telemetry_charts_html(self, data, include_zabbix=True):
         """
         Пытается построить интерактивные графики VictoriaMetrics и Zabbix для окна сессии.
         Если данных нет (например, ранние тесты без телеметрии) или API недоступен —
@@ -304,7 +304,7 @@ class BaseReportStrategy(abc.ABC):
             builder = ChartDataBuilder(vm_url=vm_url, zabbix_url=zb_url, zabbix_token=zb_token)
             tp_data = builder.build_throughput_chart(self.session_id, start_ts, end_ts)
             fs_data = builder.build_flow_state_chart(self.session_id, start_ts, end_ts)
-            zb_data = builder.build_target_health_chart(zb_tag, "system.cpu.util", "system.ram.util", start_ts, end_ts)
+            zb_data = builder.build_target_health_chart(zb_tag, "system.cpu.util", "system.ram.util", start_ts, end_ts) if include_zabbix else {}
 
             chart_html = []
             if tp_data.get("time") or fs_data.get("time"):

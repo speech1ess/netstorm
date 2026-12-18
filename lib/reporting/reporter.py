@@ -18,6 +18,7 @@ from shared import SharedConfig
 from pmi_logger import Log
 from reporting.strategies.ddos_strategy import DDoSReportStrategy
 from reporting.strategies.ngfw_strategy import NGFWReportStrategy
+from reporting.strategies.calibration_strategy import CalibrationReportStrategy
 
 # Реестр стратегий (Фабрика)
 STRATEGIES = {
@@ -57,6 +58,31 @@ def load_type_from_session_meta(session_id: str) -> str:
                 Log.warning(f"[Reporter] Не удалось прочитать {meta_file}: {e}")
     return ""
 
+
+
+def is_calibration_session(session_id: str, forced_calibration=None) -> bool:
+    """
+    Определяет, является ли сессия калибровочным прогоном стенда.
+    Приоритет: CLI (--calibration / --no-calibration) -> session_meta.json (calibration / dut_label).
+    """
+    if forced_calibration is not None:
+        return bool(forced_calibration)
+
+    logs_root = Path(SharedConfig.get('paths.logs', '/opt/pmi/logs'))
+    results_root = Path(SharedConfig.get('paths.results', '/opt/pmi/results'))
+    for base_dir in (logs_root, results_root):
+        meta_file = base_dir / session_id / "session_meta.json"
+        if meta_file.exists():
+            try:
+                meta = json.loads(meta_file.read_text(encoding='utf-8'))
+                if meta.get('calibration') is True:
+                    return True
+                dut_label = str(meta.get('dut_label') or '').strip().lower()
+                if dut_label.startswith('--=calibration run=--'):
+                    return True
+            except Exception as e:
+                Log.warning(f"[Reporter] Не удалось прочитать calibration-флаг из {meta_file}: {e}")
+    return False
 
 def load_session_config() -> str:
     """
@@ -98,7 +124,7 @@ def parse_session_ids(cli_args, env_val=""):
     return result
 
 
-def process_session(session_id: str, forced_type: str = None, skip_index: bool = False) -> bool:
+def process_session(session_id: str, forced_type: str = None, skip_index: bool = False, forced_calibration=None) -> bool:
     Log.info(f"[Reporter] Инициализация генератора отчетов для сессии: {session_id}")
 
     # Приоритет выбора стратегии: CLI --type -> session_meta.json -> .active_pmi
@@ -117,6 +143,9 @@ def process_session(session_id: str, forced_type: str = None, skip_index: bool =
 
     try:
         strategy = StrategyClass(session_id, config={'skip_index': skip_index})
+        if is_calibration_session(session_id, forced_calibration=forced_calibration):
+            Log.info(f"[Reporter] Активирована обёртка CalibrationReportStrategy поверх {StrategyClass.__name__}")
+            strategy = CalibrationReportStrategy(strategy)
         strategy.run_pipeline()
         return True
     except Exception as e:
@@ -133,6 +162,9 @@ def main():
         help="ID сессии или список ID через пробел/запятую (например: id1,id2 id3)"
     )
     parser.add_argument("-t", "--type", type=str, help="Принудительно задать тип отчета (antiddos, ddos, ngfw)")
+    cal_group = parser.add_mutually_exclusive_group()
+    cal_group.add_argument("--calibration", dest="calibration", action="store_true", default=None, help="Принудительно отрендерить как Calibration Report")
+    cal_group.add_argument("--no-calibration", dest="calibration", action="store_false", help="Принудительно отключить Calibration Report")
     args = parser.parse_args()
 
     session_ids = parse_session_ids(args.session_ids, os.environ.get("PMI_RUN_ID", ""))
@@ -146,7 +178,7 @@ def main():
     for idx, sid in enumerate(session_ids, start=1):
         if total > 1:
             Log.info(f"[Reporter] === [{idx}/{total}] Сессия: {sid} ===")
-        if not process_session(sid, args.type, skip_index=(total > 1)):
+        if not process_session(sid, args.type, skip_index=(total > 1), forced_calibration=args.calibration):
             failed.append(sid)
 
     if total > 1:
