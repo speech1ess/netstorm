@@ -998,6 +998,24 @@ async function checkPauseState() {
     } catch(e) {}
 }
 
+async function stopPausedSession() {
+    const modalEl = document.getElementById('pause-modal');
+    if (modalEl) modalEl.classList.add('hidden');
+    isResuming = true;
+    isHandlingPause = false;
+    try {
+        await fetch('/api/session/resume', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ options: { abort: true } })
+        });
+        setTimeout(() => { isResuming = false; }, 1500);
+    } catch (e) {
+        console.error("Ошибка при отправке команды остановки серии:", e);
+        isResuming = false;
+    }
+}
+
 async function resumePausedSession() {
     const ipsCheckbox = document.getElementById('pause-ips-checkbox');
     const wantsIps = ipsCheckbox ? ipsCheckbox.checked : false;

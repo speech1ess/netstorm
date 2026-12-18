@@ -256,6 +256,7 @@ function buildPauseModalTemplate() {
                 <button onclick="resumePausedSession()" class="bg-green-900/20 text-green-400 border border-green-800 hover:bg-green-500 hover:text-black px-6 py-2 rounded text-[12px] font-bold uppercase tracking-wider transition shadow-lg">
                     Продолжить
                 </button>
+                <button type="button" onclick="stopPausedSession()" class="px-4 py-2 rounded bg-red-900/70 hover:bg-red-700 text-red-100 border border-red-600/80 text-[11px] font-bold uppercase tracking-wider transition">🛑 Остановить серию</button>
             </div>
             
         </div>
