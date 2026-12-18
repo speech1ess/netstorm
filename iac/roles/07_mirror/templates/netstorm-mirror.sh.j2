@@ -53,9 +53,33 @@ RSYNC_OPTS=(
 RSYNC_OPTS+=(--delete)
 {% endif %}
 
+SYNC_LOG=$(mktemp)
+trap 'rm -f "${SYNC_LOG}"; rc=$?; if [ "$rc" -ne 0 ]; then send_trap 0; fi' EXIT
+
 echo "[*] Syncing ${RESULTS_DIR}/ -> ${REMOTE}:${REMOTE_DIR}/..."
-rsync "${RSYNC_OPTS[@]}" -e "ssh ${SSH_OPTS}" \
-    "${RESULTS_DIR}/" "${REMOTE}:${REMOTE_DIR}/"
+rsync "${RSYNC_OPTS[@]}" --out-format='%n' -e "ssh ${SSH_OPTS}" \
+    "${RESULTS_DIR}/" "${REMOTE}:${REMOTE_DIR}/" | tee "${SYNC_LOG}"
+
+REPORTS_DB_PATH="/var/lib/netstorm/reports.db"
+if [ -f "${REPORTS_DB_PATH}" ] && [ -s "${SYNC_LOG}" ]; then
+    PYTHONPATH=/opt/pmi/lib python3 - "${SYNC_LOG}" "${REPORTS_DB_PATH}" "${REMOTE}:${REMOTE_DIR}" << 'PY_MARK' || echo "[WARN] Could not update mirror_synced in reports.db"
+import re, sys
+from reporting import reports_db
+
+sync_log, db_path, mirror_target = sys.argv[1], sys.argv[2], sys.argv[3]
+pat = re.compile(r'(?:^|/)(\d{8}_\d{6})(?:/|$)')
+ids = set()
+with open(sync_log, 'r', encoding='utf-8', errors='ignore') as f:
+    for line in f:
+        m = pat.search(line.strip())
+        if m:
+            ids.add(m.group(1))
+if ids:
+    sorted_ids = sorted(ids)
+    print(f"[*] Marking {len(sorted_ids)} synced run(s) in reports.db...")
+    reports_db.mark_mirror_synced(db_path, sorted_ids, mirror_path=mirror_target)
+PY_MARK
+fi
 
 send_trap 1
 echo "[OK] NetStorm mirror sync finished at $(date -Is)"

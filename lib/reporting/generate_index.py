@@ -24,7 +24,7 @@ from reporting.tools.helpers import (
     get_results_dir, get_logs_dir, format_human_duration,
     parse_duration_to_seconds, detect_metric_unit, get_expected_metric_unit
 )
-from reporting.tools.scanner import get_test_runs
+from reporting.tools.scanner import get_test_runs, get_test_runs_incremental
 
 VENDOR_ALIASES = {
     'континент': ('Код Безопасности', 'security_code'),
@@ -376,10 +376,10 @@ def write_month_redirect(results_dir, month):
         f.write(html)
 
 
-def run_generator():
+def run_generator(use_db=True):
     results_dir, logs_dir = get_results_dir(), get_logs_dir()
-    Log.info(f"INDEX: Scanning results in {results_dir} (logs: {logs_dir})...")
-    runs = get_test_runs(results_dir, logs_dir)
+    Log.info(f"INDEX: Scanning results in {results_dir} (logs: {logs_dir}, use_db={use_db})...")
+    runs = get_test_runs_incremental(results_dir, logs_dir, use_db=use_db)
     if not runs:
         Log.warning("INDEX: No test runs found, skipping dashboard generation.")
         return
@@ -540,6 +540,6 @@ def run_generator():
 
 if __name__ == '__main__':
     if '--generate' in sys.argv:
-        run_generator()
+        run_generator(use_db=('--no-db' not in sys.argv))
     else:
         Log.warning("INDEX: Use --generate flag to build the dashboard.")

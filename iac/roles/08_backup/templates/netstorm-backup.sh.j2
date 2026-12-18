@@ -30,6 +30,26 @@ if [ -z "${AVAIL_GB}" ] || [ "${AVAIL_GB}" -lt "${MIN_FREE_GB}" ]; then
     exit 1
 fi
 
+REPORTS_DB_SRC="/var/lib/netstorm/reports.db"
+REPORTS_SNAP_DIR="/var/tmp/netstorm_reports_snap"
+if [ -f "${REPORTS_DB_SRC}" ]; then
+    echo "[*] Creating consistent SQLite snapshot of reports.db..."
+    rm -rf "${REPORTS_SNAP_DIR}"
+    mkdir -p "${REPORTS_SNAP_DIR}"
+    python3 - "${REPORTS_DB_SRC}" "${REPORTS_SNAP_DIR}/reports.db" << 'PY_SQL'
+import sqlite3, sys
+src = sqlite3.connect(sys.argv[1], timeout=30.0)
+dst = sqlite3.connect(sys.argv[2])
+with dst:
+    src.backup(dst)
+dst.close()
+src.close()
+PY_SQL
+    ssh ${SSH_OPTS} "${REMOTE}" "mkdir -p '${REMOTE_DIR}/reports_db'"
+    rsync -az -e "ssh ${SSH_OPTS}"         "${REPORTS_SNAP_DIR}/reports.db" "${REMOTE}:${REMOTE_DIR}/reports_db/reports.db"
+    rm -rf "${REPORTS_SNAP_DIR}"
+fi
+
 {% for src in backup_sources %}
 if [ -e "{{ src }}" ]; then
     echo "[*] Syncing {{ src }}..."

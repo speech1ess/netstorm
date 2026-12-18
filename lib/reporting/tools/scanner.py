@@ -464,3 +464,201 @@ def get_test_runs(results_dir, logs_dir):
 
     calculate_st_percentages(runs)
     return runs
+
+def _resolve_run_fingerprints(results_dir, logs_dir, dir_name):
+    res_path = os.path.join(results_dir, dir_name)
+    log_path = os.path.join(logs_dir, dir_name)
+    report_file = f"report_{dir_name}.html"
+    rep_path = os.path.join(res_path, report_file)
+    has_report = os.path.exists(rep_path)
+
+    meta_path = os.path.join(res_path, "session_meta.json")
+    if not os.path.exists(meta_path):
+        meta_path = os.path.join(log_path, "session_meta.json")
+    has_meta = os.path.exists(meta_path)
+
+    master_log_path = None
+    for search_dir in (log_path, res_path):
+        if not os.path.exists(search_dir):
+            continue
+        for cand in ("pmi_session.log", f"pmi_session_{dir_name}.log", f"pmi_test_{dir_name}.log"):
+            p = os.path.join(search_dir, cand)
+            if os.path.exists(p):
+                master_log_path = p
+                break
+        if not master_log_path:
+            for f in os.listdir(search_dir):
+                if (f.startswith("pmi_session") or f.startswith("pmi_test")) and f.endswith(".log"):
+                    master_log_path = os.path.join(search_dir, f)
+                    break
+        if master_log_path:
+            break
+
+    rep_mtime, rep_size = (0, 0)
+    if has_report:
+        st_rep = os.stat(rep_path)
+        rep_mtime, rep_size = int(st_rep.st_mtime_ns), int(st_rep.st_size)
+
+    meta_mtime = int(os.stat(meta_path).st_mtime_ns) if has_meta else 0
+    log_mtime = int(os.stat(master_log_path).st_mtime_ns) if master_log_path else 0
+
+    return {
+        "has_report": has_report,
+        "report_mtime_ns": rep_mtime,
+        "report_size": rep_size,
+        "meta_mtime_ns": meta_mtime,
+        "log_mtime_ns": log_mtime,
+        "local_present": 1 if os.path.exists(res_path) else 0,
+    }
+
+
+def get_test_runs_incremental(results_dir, logs_dir, db_path=None, parser_version=None, use_db=True):
+    if not use_db:
+        return get_test_runs(results_dir, logs_dir)
+
+    try:
+        from reporting import reports_db
+    except Exception as e:
+        Log.warning(f"INDEX: SQLite reports_db unavailable ({e}), fallback to full scan.")
+        return get_test_runs(results_dir, logs_dir)
+
+    db_file = db_path or reports_db.DEFAULT_DB_PATH
+    p_ver = str(parser_version or reports_db.DEFAULT_PARSER_VERSION)
+
+    try:
+        reports_db.init_db(db_file, parser_version=p_ver)
+        existing_fp = reports_db.get_run_fingerprints(db_file)
+    except Exception as e:
+        Log.warning(f"INDEX: SQLite init/read failed ({e}), fallback to full scan.")
+        return get_test_runs(results_dir, logs_dir)
+
+    all_dirs = set()
+    if os.path.exists(results_dir):
+        all_dirs.update(
+            d for d in os.listdir(results_dir)
+            if os.path.isdir(os.path.join(results_dir, d)) and re.match(r"\d{8}_\d{6}", d)
+        )
+    if os.path.exists(logs_dir):
+        all_dirs.update(
+            d for d in os.listdir(logs_dir)
+            if os.path.isdir(os.path.join(logs_dir, d)) and re.match(r"\d{8}_\d{6}", d)
+        )
+
+    sorted_dirs = sorted(all_dirs, reverse=True)
+    if not sorted_dirs:
+        return []
+
+    # Загружаем кэш одним запросом
+    cached_payloads = {}
+    try:
+        for r in reports_db.load_runs_for_index(db_file):
+            cached_payloads[r["dir_name"]] = r
+    except Exception:
+        cached_payloads = {}
+
+    runs = []
+    parsed_count = 0
+    cached_count = 0
+    seen_ids = set()
+
+    for dir_name in sorted_dirs:
+        res_path = os.path.join(results_dir, dir_name)
+        log_path = os.path.join(logs_dir, dir_name)
+        dt = parse_dir_datetime(dir_name)
+
+        t_type = "ngfw"
+        meta_path = os.path.join(res_path, "session_meta.json")
+        if not os.path.exists(meta_path):
+            meta_path = os.path.join(log_path, "session_meta.json")
+        if os.path.exists(meta_path):
+            try:
+                with open(meta_path, "r", encoding="utf-8") as f:
+                    meta_json = json.load(f)
+                    t_type = _extract_meta_type(meta_json)
+            except Exception:
+                pass
+
+        if t_type != "anti-ddos" and not os.path.exists(res_path):
+            prev_payload = cached_payloads.get(dir_name)
+            prev_fp = existing_fp.get(dir_name)
+            if prev_payload and prev_fp and prev_fp.get("local_present") == 0:
+                runs.append(prev_payload)
+                seen_ids.add(dir_name)
+                cached_count += 1
+            continue
+
+        fp = _resolve_run_fingerprints(results_dir, logs_dir, dir_name)
+        prev_fp = existing_fp.get(dir_name)
+        prev_payload = cached_payloads.get(dir_name)
+
+        is_unchanged = (
+            prev_fp is not None
+            and prev_payload is not None
+            and prev_fp.get("report_mtime_ns") == fp["report_mtime_ns"]
+            and prev_fp.get("report_size") == fp["report_size"]
+            and prev_fp.get("meta_mtime_ns") == fp["meta_mtime_ns"]
+            and prev_fp.get("log_mtime_ns") == fp["log_mtime_ns"]
+            and str(prev_fp.get("parser_version")) == p_ver
+            and prev_fp.get("local_present") == fp["local_present"]
+        )
+
+        if is_unchanged:
+            runs.append(prev_payload)
+            seen_ids.add(dir_name)
+            cached_count += 1
+            continue
+
+        report_file = f"report_{dir_name}.html"
+        links = []
+        if fp["has_report"]:
+            links.append({"name": "Report", "icon": "📊", "path": f"{dir_name}/{report_file}", "style": "btn-report"})
+
+        master_log_name = None
+        for search_dir in (log_path, res_path):
+            if not os.path.exists(search_dir):
+                continue
+            for cand in ("pmi_session.log", f"pmi_session_{dir_name}.log", f"pmi_test_{dir_name}.log"):
+                if os.path.exists(os.path.join(search_dir, cand)):
+                    master_log_name = cand
+                    break
+            if not master_log_name:
+                for f in os.listdir(search_dir):
+                    if (f.startswith("pmi_session") or f.startswith("pmi_test")) and f.endswith(".log"):
+                        master_log_name = f
+                        break
+            if master_log_name:
+                break
+
+        if not links:
+            continue
+
+        meta = extract_run_info(res_path, log_path, dir_name, fp["has_report"], master_log_name)
+        disp_dut, key_dut, modes = normalize_dut_name(meta["dut_name"])
+        run_obj = {
+            "dir_name": dir_name,
+            "day_key": dt.strftime("%Y-%m-%d") if dt else "unknown",
+            "day_label": dt.strftime("%d %b %Y") if dt else "Unknown Date",
+            "weekday": dt.strftime("%A") if dt else "",
+            "dut_display": disp_dut,
+            "dut_key": key_dut,
+            "dut_modes": modes,
+            "links": links,
+            "meta": meta,
+        }
+        runs.append(run_obj)
+        seen_ids.add(dir_name)
+        parsed_count += 1
+
+        try:
+            reports_db.upsert_run(
+                db_file,
+                run_obj,
+                fp,
+                parser_version=p_ver,
+            )
+        except Exception as e:
+            Log.warning(f"INDEX: SQLite upsert failed for {dir_name}: {e}")
+
+    calculate_st_percentages(runs)
+    Log.info(f"INDEX: Incremental DB sync done (cached={cached_count}, reparsed={parsed_count}, total={len(runs)}).")
+    return runs
